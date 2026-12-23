@@ -1,0 +1,2776 @@
+<h1 id="mu_vk-design-of-a-thin-vulkan-1.3-layer-over-mu">mu_vk — design
+of a thin Vulkan 1.3 layer over <code>mu</code></h1>
+<p>Status: <strong>design pass 4 (2026-12-23)</strong>. Documents +
+header design are the current gate; <strong>no implementation
+yet</strong> until the header design is accepted. Every decision from
+the design Q&amp;A is recorded in §1 and §15, with rejected alternatives
+and why in §15b. - <code>DESIGN.md</code> — this file: layer
+architecture/decisions (updated to pass 4). -
+<code>mu_vk/HEADER_DESIGN.md</code> — authoritative public API /
+single-header design. -
+<code>mu_vk/docs/deferred-destroy-options.html</code> — deferred-destroy
+options + ASCII diagrams. - <code>mu_vk/docs/skill-audit.html</code> —
+external Vulkan expert skill audit. -
+<code>mu_vk/docs/bindless-vs-bindful.html</code> — descriptor update
+performance, bindless vs future mobile bindful. Every <code>mu_*</code>
+signature in here was read out of this repo this session, not recalled.
+Every claim about this sandbox is marked <strong>[verified]</strong> or
+<strong>[unchecked]</strong>.</p>
+<hr />
+<h2 id="the-stated-problem-and-what-this-layer-is-for">0. The stated
+problem, and what this layer is for</h2>
+<p>You named the two enemies of Vulkan explicitly:</p>
+<blockquote>
+<p>“The main problem with vulkan is setup code and resource
+management.”</p>
+</blockquote>
+<p>So the layer is <strong>not</strong> a scene renderer, not an
+ECS-to-GPU bridge, not a material system. It is a <strong>Vulkan layer
+whose job is to delete those two problems</strong> while adding no
+per-draw cost:</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Enemy</th>
+<th>Layer’s answer</th>
+<th>§</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Setup code</td>
+<td>Feature/extension requests are <strong>bitfields, not
+<code>pNext</code> chains</strong>; pipelines are <strong>one POD recipe
+with zero-init defaults</strong>; dynamic rendering deletes
+<code>VkRenderPass</code>/<code>VkFramebuffer</code> entirely</td>
+<td>4.1–4.3</td>
+</tr>
+<tr>
+<td>Resource management</td>
+<td>Every GPU object is a <strong>generational handle in a typed
+registry</strong>; nothing is destroyed before its submission completes
+(<strong>timeline-keyed <code>mu_deferred_free</code> queue</strong>);
+transient memory is a <strong>bump arena, never
+<code>vkAllocateMemory</code></strong>; debug builds ensure the registry
+is empty at shutdown</td>
+<td>5.1–5.3</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Non-negotiable:</strong> frame-time path does zero
+allocation, zero hash lookups, zero <code>malloc</code>, and no hidden
+barrier. “No overhead” is defined as a measurable budget in §11, not as
+an adjective.</p>
+<h3 id="non-goals">Non-goals</h3>
+<ul>
+<li>No automatic resource-state tracking: layouts are declared, not
+guessed (resolved, §4.2).</li>
+<li>No render graph / pass dependency solver in v1. Passes are an
+explicit array.</li>
+<li>No scene, camera, lighting, or material semantics.
+<code>mu/shaders/*.slang</code> already covers shading math; this layer
+stays below it.</li>
+<li>No C++. The repo is C99-clean and
+<code>perf_test/check_headers.sh</code> compiles every header as C99,
+C11 <strong>and C++14</strong> — these headers must survive the same
+gate.</li>
+</ul>
+<hr />
+<h2 id="decisions-already-taken-nothing-implicit">1. Decisions already
+taken (nothing implicit)</h2>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>#</th>
+<th>Decision</th>
+<th>Chosen</th>
+<th>Consequence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Contract</td>
+<td>Follow <code>AGENTS.md</code> + use <code>mu</code></td>
+<td>compliance matrix §10</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Deliverable staging</td>
+<td><strong>Docs + header design until accepted, then
+implementation</strong></td>
+<td>milestones §14</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Scope</td>
+<td>Thin Vulkan layer + minimal GLFW triangle demo, no overhead</td>
+<td>§0, §14</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Baseline</td>
+<td><strong>Vulkan 1.3 floor</strong></td>
+<td>sync2 + dynamic rendering + descriptor indexing are
+<strong>core</strong>, no extension needed for the hot path</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Code home</td>
+<td><strong><code>mu_vk/</code></strong> at repo root, outside
+<code>mu_lib</code></td>
+<td><code>mu/</code> gains no Vulkan dependency; §2 is single-header
+sections</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Memory</td>
+<td><strong>vendor VMA (MPL-2.0)</strong></td>
+<td><code>vk_mem_alloc.h</code> only in the single implementation block
+(C++ TU)</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Bindings</td>
+<td><strong>bindless, N root sets; per-slot dirty bitsets flushed only
+for current slot after its wait</strong> (§6)</td>
+<td>one root layout per domain, slot IDs from <code>mu_id_pool</code>;
+one batched update call per dirty slot; no
+<code>UPDATE_AFTER_BIND</code></td>
+</tr>
+<tr>
+<td>8</td>
+<td>Threading</td>
+<td><strong>single-threaded record first</strong></td>
+<td>arenas sized per-lane so lanes can be added later without touching
+call sites</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Shaders</td>
+<td><strong>SPIR-V agnostic; own minimal <code>mu_vk/shaders</code>
+only</strong></td>
+<td><code>external/mu_lib/mu/shaders</code> is ignored; §13</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Presentation</td>
+<td><strong>swapchain-first</strong></td>
+<td>see §8 for the constraint this creates, and the mitigation</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Barriers</td>
+<td><strong>explicit compact Stage/Access barrier arrays + layer layout
+mirror</strong></td>
+<td>no hidden GPU work; no app layout tracking; §4.2</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Window ownership</td>
+<td><strong><code>ctx_desc.create_surface</code> callback returns
+caller-owned <code>VkSurfaceKHR</code>; no public surface
+handle/platform code in layer</strong></td>
+<td>callback runs after instance before present-queue selection; §8</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Depth + Y flip</td>
+<td><strong>reverse-Z, <code>GREATER</code> compare, negative
+<code>VkViewport.height</code></strong></td>
+<td>free flip, one owner (D4/D8)</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Present</td>
+<td><strong>BGRA8_SRGB, mailbox with FIFO fallback, frames-in-flight =
+3</strong></td>
+<td>retire tracked by timeline key (D34) (D6/D11)</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Build/API surface</td>
+<td><strong>single-header <code>mu_vk.h</code> + one
+<code>mu_vk_impl.cpp</code> (C++ impl), Makefile primary, CMake
+later</strong></td>
+<td><code>mu.h</code> never pulls Vulkan; header design in
+<code>mu_vk/HEADER_DESIGN.md</code></td>
+</tr>
+<tr>
+<td>16</td>
+<td>Shader library</td>
+<td><strong>ignore <code>mu/shaders</code>; compile own minimal shaders
+in <code>mu_vk/shaders</code> with slangc</strong></td>
+<td><code>mu_gate.slang</code>/<code>SHADER_FIXES.md</code> are absent
+here (§13)</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Loader</td>
+<td><strong>vendor volk (Vulkan-Headers v1.4.309 + volk + VMA in
+<code>mu_vk/third_party/</code>); runtime dlopen, no
+<code>-lvulkan</code> link</strong></td>
+<td>D18</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Public object</td>
+<td><strong>one fully transparent stack-allocated <code>ctx</code>
+(<code>ctx_init</code>/<code>ctx_shutdown</code>); no public
+<code>device</code>, no accessors</strong></td>
+<td>D19; <code>mu_vk/HEADER_DESIGN.md</code> §5</td>
+</tr>
+<tr>
+<td>19</td>
+<td>App-facing types</td>
+<td><strong>layer-owned enums (<code>Aspect</code>, <code>Format</code>,
+<code>ImageLayout</code>, …); <code>Vk*</code> only in public
+<code>ctx</code> handles + caller
+<code>VkSurfaceKHR</code></strong></td>
+<td>D20; zero Vk names gate</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Pipeline caching (D3)</td>
+<td><strong>none; app holds handles; debug asserts create outside
+frame</strong></td>
+<td>§4.3</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Ring overrun (D5)</td>
+<td><strong>debug <code>MU_PANIC</code>; release return
+<code>false</code> and caller drops/degrades frame</strong></td>
+<td>§5.1</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Transient rings (D9)</td>
+<td><strong>one per buffer usage: uniform / vertex /
+staging</strong></td>
+<td>§5.1</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Bindings mirror (D10)</td>
+<td><strong>scoped: constants + push-constant offsets/size + descriptor
+bindings/array sizes + static asserts; vertex/G-buffer layouts only for
+explicit layouts CPU writes; applies to
+<code>mu_vk/shaders</code></strong></td>
+<td>§6b</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Reflection source (D16)</td>
+<td><strong>compiled SPIR-V</strong></td>
+<td>§6b</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Specialization constants (D17)</td>
+<td><strong>deleted from <code>pipeline_desc</code>; keep
+<code>bindings.h</code> mirror absolute</strong></td>
+<td>§4.3</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Samplers (D15)</td>
+<td><strong>decoupled image array + 16 sampler slots; benchmark
+<code>fs_pbr</code> later on RX 9070 XT</strong></td>
+<td>§6</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Ring sizing</td>
+<td><strong>compile-time defaults overridable in <code>ctx_desc</code>:
+uniform 256 KiB, vertex 12 MiB, staging 24 MiB totals</strong></td>
+<td>§5.1; header design §2</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Bindless capacity</td>
+<td><strong>overridable in <code>ctx_desc</code>; defaults 4096 images /
+4096 buffers / 16 samplers</strong></td>
+<td>§6</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Validation</td>
+<td><strong>debug: enable if <code>VK_LAYER_KHRONOS_validation</code>
+present, else log and continue</strong></td>
+<td>§9</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Demo</td>
+<td><strong><code>demo_triangle</code> uses vendored GLFW source;
+compile-verified here, runs where a display exists</strong></td>
+<td>§14</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Tests</td>
+<td><strong>plain C tests + <code>tools/png.c</code> stored-deflate
+PNG</strong></td>
+<td>§12</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Logging</td>
+<td><strong><code>mu_log.h</code> logger, layer prefix; verbose off by
+default</strong></td>
+<td>§9</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Git</td>
+<td><strong>commit per milestone</strong></td>
+<td>§14</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Deferred destruction</td>
+<td><strong>timeline-keyed <code>mu_deferred_free</code></strong> (one
+keyed ring, breaking keyed redesign in <code>mu_lib</code> +
+<code>push_after</code> helper), <strong>preallocated retire-record pool
++ token</strong>, grow at <code>frame_begin</code></td>
+<td>§5.2; header §5.2</td>
+</tr>
+<tr>
+<td>35</td>
+<td><code>ctx</code> layout</td>
+<td><strong>nested snake_case state structs</strong>, strict 64B-aligned
+hot/cold layout with static asserts, embedded primary swapchain + target
+handle</td>
+<td>header §5.1</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Feature chain</td>
+<td><strong>stored <code>feature_chain</code></strong> (core, v11, v12,
+v13, maintenance5, eds2); 5 required defaults;
+maintenance5/EDS2/BDA/full_draw_index32 opt-in; no pipeline cache or
+imageless FB</td>
+<td>§4.1; header §3.3</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Swapchain/delete defaults</td>
+<td><strong>max 8 swapchain images; 1024 delete queue entries / 1024
+retire records</strong> (compile-time + <code>ctx_desc</code>)</td>
+<td>header §2, §5</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Descriptor update</td>
+<td><strong>per-frame-slot dirty bitsets; update only free slot’s set
+after wait; one batched <code>vkUpdateDescriptorSets</code> per flush;
+optional <code>bindless_flush</code> before first
+<code>pass_begin</code>; no <code>UPDATE_AFTER_BIND</code></strong></td>
+<td>§6, header §6.4; §15b</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Surface/init</td>
+<td><strong><code>ctx_desc.create_surface</code> callback after
+instance; selects present queue then device; no surface handle; null =
+headless</strong></td>
+<td>§8, header §5</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Swapchain lifecycle</td>
+<td><strong>optional maintenance1 present fences else deviceWaitIdle;
+<code>oldSwapchain</code> replacement; zero extent suspends target
+(<code>NOT_READY</code>)</strong></td>
+<td>§8, header §6.3</td>
+</tr>
+<tr>
+<td>41</td>
+<td>Barriers</td>
+<td><strong>compact <code>barrier_desc</code> arrays; layer-owned
+Stage/Access flags; layer tracks image current layout</strong></td>
+<td>§4.2, header §6.2</td>
+</tr>
+<tr>
+<td>42</td>
+<td>Upload</td>
+<td><strong><code>image_upload</code> region descriptor; copy into
+staging ring now; record current/next frame; pending-upload
+capacity</strong></td>
+<td>§5.4, header §6.1</td>
+</tr>
+<tr>
+<td>43</td>
+<td>Uniforms/geometry</td>
+<td><strong>dynamic UBO offset + vertex/index ring binds in
+<code>cmd_draw</code>; count all state changes (≤4/draw + pipeline
+bind)</strong></td>
+<td>§6, header §6.7</td>
+</tr>
+<tr>
+<td>44</td>
+<td>Errors/frame</td>
+<td>**status set incl. NOT_READY/TIMEOUT/SURFACE_LOST/DEVICE_LOST/BAD_*;
+device lost poisons ctx; <code>frame_abort</code> signals
+timeline/presents; per-slot timeline wait; token indexes**</td>
+<td>§5.2, §9, header §6.7</td>
+</tr>
+<tr>
+<td>45</td>
+<td>Future bindful</td>
+<td><strong>desktop stays bindless; future mobile bindful backend reuses
+core concepts, not root-layout API</strong></td>
+<td>§15b, <code>bindless-vs-bindful.html</code></td>
+</tr>
+</tbody>
+</table>
+<p>Vulkan 1.3 core content this design leans on (so the reader can check
+the plan is even possible on a 1.3 device):
+<code>VK_KHR_synchronization2</code>,
+<code>VK_KHR_dynamic_rendering</code>,
+<code>VK_KHR_maintenance4/5</code>, timeline semaphores and
+<code>VK_EXT_descriptor_indexing</code> (both 1.2 core),
+<code>VK_KHR_buffer_device_address</code> (1.2 core),
+<code>VK_KHR_swapchain</code> (an instance/device extension we do enable
+explicitly). Deferred: descriptor buffering and
+<code>VK_EXT_shader_object</code> are 1.4-era and deliberately
+<strong>not</strong> used.</p>
+<hr />
+<h2 id="packaging-dependencies-and-build-one-header-vendored-deps">2.
+Packaging, dependencies, and build — one header, vendored deps</h2>
+<p><strong>The layer lives in <code>mu_vk/</code> at the repo root,
+outside <code>mu_lib</code>.</strong> <code>mu/</code> stays
+renderer-agnostic, <code>mu.h</code> never pulls Vulkan, and the repo’s
+own <code>check_headers.sh</code> gate keeps working without a Vulkan
+SDK. The public API is a <strong>single header</strong>
+<code>mu_vk/mu_vk.h</code> with an implementation block emitted only
+when <code>MU_VK_IMPLEMENTATION</code> is defined. The one
+implementation TU is <code>mu_vk/mu_vk_impl.cpp</code> (C++11 or later
+because VMA is C++; it exposes the API <code>extern "C"</code>). The
+declaration section is C99/C11/C++14 clean. Full header design is in
+<code>mu_vk/HEADER_DESIGN.md</code>; it is authoritative where it
+differs from pass 1.</p>
+<p>Sections inside <code>mu_vk.h</code> (logical modules, not separate
+files):</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Section</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>core</code></td>
+<td>constants, status, layer enums, handles, <code>ctx</code>,
+<code>ctx_init/shutdown</code></td>
+</tr>
+<tr>
+<td><code>instance</code></td>
+<td>instance, debug utils, physical device pick (discrete preferred, any
+Vulkan 1.3 fallback)</td>
+</tr>
+<tr>
+<td><code>device</code></td>
+<td>feature bitfield → <code>pNext</code> chain, verified; queues
+incl. dedicated transfer family if present</td>
+</tr>
+<tr>
+<td><code>mem</code></td>
+<td>VMA glue + three lifetime domains (§5.1)</td>
+</tr>
+<tr>
+<td><code>buf</code></td>
+<td>buffers: create/destroy/map/copy, transient ring push</td>
+</tr>
+<tr>
+<td><code>img</code></td>
+<td>images: create, upload via staging ring + transition, explicit
+barrier</td>
+</tr>
+<tr>
+<td><code>res</code></td>
+<td>registry, generational handles, deferred destroy, leak gate</td>
+</tr>
+<tr>
+<td><code>bindless</code></td>
+<td>N root sets, per-slot dirty bitsets/counts, batched update scratch,
+slot ids, placeholders (§6)</td>
+</tr>
+<tr>
+<td><code>bindings</code></td>
+<td><strong>generated</strong> SPIR-V reflection output (D10/D16) —
+never hand-edited</td>
+</tr>
+<tr>
+<td><code>spv</code></td>
+<td>program create from SPIR-V bytes, destroy</td>
+</tr>
+<tr>
+<td><code>pipe</code></td>
+<td>pipeline recipe → <code>VkPipeline</code> (graphics + compute), no
+spec consts (D17)</td>
+</tr>
+<tr>
+<td><code>pass</code></td>
+<td>dynamic-rendering <code>pass_desc</code>; no
+<code>VkRenderPass</code> exists</td>
+</tr>
+<tr>
+<td><code>cmd</code></td>
+<td>command pool/buffer, frame flow helpers
+(<code>ctx.hot.active_cmd</code> / <code>frames[slot].cmd</code>)</td>
+</tr>
+<tr>
+<td><code>sync</code></td>
+<td>timeline semaphore, binary sems, submission values</td>
+</tr>
+<tr>
+<td><code>target</code></td>
+<td>render target = views + depth; offscreen and swapchain alike</td>
+</tr>
+<tr>
+<td><code>swapchain</code></td>
+<td>acquire/present, resize, minimize suspend, oldSwapchain/present
+fences/fallback</td>
+</tr>
+<tr>
+<td><code>surface</code></td>
+<td>callback-created caller-owned <code>VkSurfaceKHR</code>; no public
+handle (D2)</td>
+</tr>
+</tbody>
+</table>
+<p>Dependencies, all the layer’s problem and none of
+<code>mu_lib</code>’s:</p>
+<ul>
+<li><strong>Vulkan-Headers v1.4.309</strong> —
+<strong>[verified]</strong> cloneable; vendored into
+<code>mu_vk/third_party/Vulkan-Headers/</code>.</li>
+<li><strong>volk</strong> (<code>volk.h</code>/<code>volk.c</code>) —
+vendored into <code>mu_vk/third_party/volk/</code>; it loads
+<code>libvulkan.so.1</code> at runtime via dlopen and provides the
+dispatch table. No <code>-lvulkan</code>/<code>-l:libvulkan.so.1</code>
+link dependency (D18).</li>
+<li><strong>VMA <code>vk_mem_alloc.h</code></strong> —
+<strong>[verified]</strong> reachable, 776,662 B; vendored into
+<code>mu_vk/third_party/vma/</code>. C++ leaning, so only inside the
+implementation block of the single header, never in declarations
+(§10).</li>
+<li><strong>GLFW source</strong> — vendored into
+<code>mu_vk/third_party/glfw/</code> for the <strong>demo target
+only</strong>; never included by the layer header or tests (D30).</li>
+<li><strong>slangc</strong> v2026.24.2 — optional build-time only, for
+<code>mu_vk/shaders/*.slang</code> and <code>gen_bindings</code>
+reflection.</li>
+</ul>
+<blockquote>
+<p><strong>Loader trap retained from pass 1:</strong> never write
+<code>#define VK_NO_PROTOTYPES 0</code> — the header tests
+<code>defined</code>, not truthiness. With volk the implementation uses
+volk’s dispatch table; no Vulkan prototypes are called directly.</p>
+</blockquote>
+<p><strong>Build targets</strong> (<code>mu_vk/Makefile</code> primary;
+CMake wrapper later — D7):</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Target</th>
+<th>Gate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>check</code></td>
+<td>correctness:
+<code>-std=c99 -O2 -Wall -Wextra -Werror -fno-strict-aliasing</code></td>
+</tr>
+<tr>
+<td><code>headers</code></td>
+<td><code>mu_vk.h</code> compiles standalone in C99 / C11 / C++14
+(declarations only)</td>
+</tr>
+<tr>
+<td><code>test-headless</code></td>
+<td>boots whatever ICD exists, runs boot + offscreen + leak +
+swapchain-policy tests</td>
+</tr>
+<tr>
+<td><code>bench</code></td>
+<td><code>-std=c11 -O3 -DNDEBUG</code> (optional <code>-flto</code>),
+<code>mu_bench</code> numbers for §11</td>
+</tr>
+<tr>
+<td><code>shaders</code></td>
+<td><code>slangc</code> gate on <code>mu_vk/shaders</code> (own minimal
+shaders; <code>mu/shaders</code> ignored)</td>
+</tr>
+<tr>
+<td><code>bindings-check</code></td>
+<td>regenerate <code>bindings.h</code> from SPIR-V; fail on diff</td>
+</tr>
+<tr>
+<td><code>demo</code></td>
+<td>GLFW triangle demo (compile-only in this headless sandbox)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="naming-and-type-contract-root-agents.md-applied-to-vulkan">3.
+Naming and type contract (root AGENTS.md applied to Vulkan)</h2>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Root rule</th>
+<th>Here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>17 create/init</td>
+<td><code>buffer_create()</code> allocates GPU memory and returns a
+handle. <code>ctx_init()</code> only initialises caller-provided stack
+storage. Destroyers are <code>buffer_destroy()</code>,
+<code>image_destroy()</code>, shutdown is
+<code>ctx_shutdown()</code>.</td>
+</tr>
+<tr>
+<td>18 <code>num_</code></td>
+<td><code>num_slots()</code>, <code>num_live_resources()</code>,
+<code>num_draws()</code></td>
+</tr>
+<tr>
+<td>21 <code>_bytes</code></td>
+<td><code>size_bytes</code>, <code>offset_bytes</code>,
+<code>map_size_bytes</code> — never <code>size</code> (reads as element
+count)</td>
+</tr>
+<tr>
+<td>2 IDs over pointers</td>
+<td>the app never stores a <code>VkBuffer</code>; it stores
+<code>buffer</code> = 8-byte handle</td>
+</tr>
+<tr>
+<td>ABI ≤16 B by value</td>
+<td><code>buffer</code>/<code>image</code>/<code>target</code> handles
+are 8 B (<code>uint64_t</code>) → pass/return by value</td>
+</tr>
+<tr>
+<td>fixed-width</td>
+<td>every GPU-facing struct uses <code>uint32_t/int32_t/uint64_t</code>,
+never <code>int</code></td>
+</tr>
+<tr>
+<td>64 B align hot arrays</td>
+<td>draw/slot tables are <code>MU_ALIGN(64)</code></td>
+</tr>
+<tr>
+<td>4 contracts not null chains</td>
+<td><code>MU_ASSERT(buffer_valid(dev, h))</code> at boundaries; setup
+failure is <code>MU_PANIC</code>, recoverable failure returns
+<code>false</code>/<code>VK_...</code></td>
+</tr>
+<tr>
+<td>16 name the value</td>
+<td><code>MU_VK_MAX_TEXTURE_SLOTS</code>, <code>MU_VK_PUSH_BYTES</code>,
+<code>MU_VK_MAX_COLOR_ATTACHMENTS</code> as named constants, not
+scattered literals</td>
+</tr>
+<tr>
+<td>13 prefer mu</td>
+<td>the containers used are: <code>mu_array</code>
+(<code>array_push/size/reserve/free</code>), <code>mu_span</code>,
+<code>mu_handle_pool</code>, <code>mu_bulk_storage</code>,
+<code>mu_id_pool</code>, <code>mu_frame_allocator</code>,
+<code>mu_scratch</code>, <code>mu_deferred_free</code>,
+<code>mu_sparse_set</code>, <code>mu_bench</code>, <code>mu_log</code>,
+<code>mu_pcg</code>. <strong>No new container types.</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Handle type, built on the existing <code>mu_handle_t</code>
+(<code>uint64_t</code> = index+gen,
+<code>mu_handle_make/index/gen</code> in <code>mu_handle_pool.h</code>)
+— never a bare typedef of <code>uint32_t</code>, because
+use-after-destroy is the specific bug this layer must catch in
+debug:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co">/* core.h */</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">typedef</span> <span class="kw">struct</span> buffer <span class="op">{</span> mu_handle_t h<span class="op">;</span> <span class="op">}</span> buffer<span class="op">;</span>   <span class="co">/* 8 B, by value */</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">typedef</span> <span class="kw">struct</span> image  <span class="op">{</span> mu_handle_t h<span class="op">;</span> <span class="op">}</span> image<span class="op">;</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="kw">typedef</span> <span class="kw">struct</span> target <span class="op">{</span> mu_handle_t h<span class="op">;</span> <span class="op">}</span> target<span class="op">;</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>MU_STATIC_ASSERT<span class="op">(</span><span class="kw">sizeof</span><span class="op">(</span>buffer<span class="op">)</span> <span class="op">==</span> <span class="dv">8</span><span class="op">,</span> <span class="st">&quot;handle must stay 8B for SysV by-value ABI&quot;</span><span class="op">);</span></span></code></pre></div>
+<p>Why distinct structs instead of one <code>mu_handle_t</code> alias:
+the C compiler then refuses <code>bind_image(dev, buf)</code> at no
+runtime cost. One wrapper struct per resource kind is the only place
+this design “spends” type ceremony, and it buys a whole class of
+bug.</p>
+<hr />
+<h2 id="enemy-1-the-setup-code">4. Enemy #1 — the setup code</h2>
+<h3 id="feature-request-as-bitfields-pnext-built-for-you">4.1 Feature
+request as bitfields, <code>pNext</code> built for you</h3>
+<p>The single most repeated 40 lines in any Vulkan codebase is
+<code>VkPhysicalDeviceFeatures2</code> + a chain of 6 version structs to
+ask for 6 booleans. Here:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co">/* core section of mu_vk.h — request what you want with one word per domain. */</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="kw">enum</span> <span class="op">{</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    MU_VK_FEATURE_SYNCHRONIZATION2 <span class="op">=</span> <span class="dv">1</span><span class="bu">u</span> <span class="op">&lt;&lt;</span> <span class="dv">0</span><span class="op">,</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    MU_VK_FEATURE_DYNAMIC_RENDERING <span class="op">=</span> <span class="dv">1</span><span class="bu">u</span> <span class="op">&lt;&lt;</span> <span class="dv">1</span><span class="op">,</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    MU_VK_FEATURE_TIMELINE_SEMAPHORE <span class="op">=</span> <span class="dv">1</span><span class="bu">u</span> <span class="op">&lt;&lt;</span> <span class="dv">2</span><span class="op">,</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    MU_VK_FEATURE_BUFFER_DEVICE_ADDRESS <span class="op">=</span> <span class="dv">1</span><span class="bu">u</span> <span class="op">&lt;&lt;</span> <span class="dv">3</span><span class="op">,</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    MU_VK_FEATURE_DESCRIPTOR_INDEXING <span class="op">=</span> <span class="dv">1</span><span class="bu">u</span> <span class="op">&lt;&lt;</span> <span class="dv">4</span><span class="op">,</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    MU_VK_FEATURE_16BIT_STORAGE <span class="op">=</span> <span class="dv">1</span><span class="bu">u</span> <span class="op">&lt;&lt;</span> <span class="dv">5</span><span class="op">,</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    MU_VK_FEATURE_FULL_DRAW_INDEX32 <span class="op">=</span> <span class="dv">1</span><span class="bu">u</span> <span class="op">&lt;&lt;</span> <span class="dv">6</span><span class="op">,</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>    MU_VK_FEATURE_MAINTENANCE4 <span class="op">=</span> <span class="dv">1</span><span class="bu">u</span> <span class="op">&lt;&lt;</span> <span class="dv">8</span><span class="op">,</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>    MU_VK_FEATURE_EXTENDED_DYNAMIC_STATE2 <span class="op">=</span> <span class="dv">1</span><span class="bu">u</span> <span class="op">&lt;&lt;</span> <span class="dv">9</span><span class="op">,</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    MU_VK_FEATURE_MAINTENANCE5 <span class="op">=</span> <span class="dv">1</span><span class="bu">u</span> <span class="op">&lt;&lt;</span> <span class="dv">10</span><span class="op">,</span> <span class="co">/* opt-in extension */</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>    MU_VK_FEATURES_REQUIRED_DEFAULT <span class="op">=</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>        MU_VK_FEATURE_SYNCHRONIZATION2 <span class="op">|</span> MU_VK_FEATURE_DYNAMIC_RENDERING <span class="op">|</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>        MU_VK_FEATURE_TIMELINE_SEMAPHORE <span class="op">|</span> MU_VK_FEATURE_DESCRIPTOR_INDEXING <span class="op">|</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>        MU_VK_FEATURE_16BIT_STORAGE<span class="op">,</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="kw">typedef</span> <span class="dt">bool</span> <span class="op">(*</span>mu_vk_surface_create_fn<span class="op">)(</span><span class="dt">const</span> ctx <span class="op">*</span>c<span class="op">,</span> <span class="dt">void</span> <span class="op">*</span>user<span class="op">,</span></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>                                        VkSurfaceKHR <span class="op">*</span>out_surface<span class="op">);</span></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a><span class="kw">typedef</span> <span class="kw">struct</span> ctx_desc <span class="op">{</span></span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>   want_features<span class="op">;</span>        <span class="co">/* MU_VK_FEATURE_*; 0 =&gt; REQUIRED_DEFAULT */</span></span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>   want_ext_bits<span class="op">;</span>        <span class="co">/* MU_VK_EXT_*; SWAPCHAIN for windows    */</span></span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a>    <span class="dt">const</span> <span class="dt">char</span> <span class="op">*</span><span class="dt">const</span> <span class="op">*</span>instance_extensions<span class="op">;</span> <span class="co">/* GLFW surface extensions       */</span></span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>   num_instance_extensions<span class="op">;</span></span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a>    <span class="dt">const</span> <span class="dt">char</span> <span class="op">*</span><span class="dt">const</span> <span class="op">*</span>device_extensions<span class="op">;</span></span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>   num_device_extensions<span class="op">;</span></span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a>    mu_vk_surface_create_fn create_surface<span class="op">;</span> <span class="co">/* optional; required for swapchain */</span></span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span>      <span class="op">*</span>surface_user<span class="op">;</span></span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a>    DeviceType prefer_type<span class="op">;</span>          <span class="co">/* 0 =&gt; DISCRETE, fallback any 1.3      */</span></span>
+<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span>       enable_validation<span class="op">;</span>    <span class="co">/* debug: enable if layer present       */</span></span>
+<span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint64_t</span>   uniform_ring_bytes<span class="op">;</span>   <span class="co">/* 0 =&gt; default 256 KiB (total)         */</span></span>
+<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint64_t</span>   vertex_ring_bytes<span class="op">;</span>    <span class="co">/* 0 =&gt; default 12 MiB (total)          */</span></span>
+<span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint64_t</span>   staging_ring_bytes<span class="op">;</span>   <span class="co">/* 0 =&gt; default 24 MiB (total)          */</span></span>
+<span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>   max_image_slots<span class="op">;</span>      <span class="co">/* 0 =&gt; 4096                            */</span></span>
+<span id="cb2-37"><a href="#cb2-37" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>   max_buffer_slots<span class="op">;</span>     <span class="co">/* 0 =&gt; 4096                            */</span></span>
+<span id="cb2-38"><a href="#cb2-38" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>   max_samplers<span class="op">;</span>         <span class="co">/* 0 =&gt; 16                              */</span></span>
+<span id="cb2-39"><a href="#cb2-39" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>   max_pending_uploads<span class="op">;</span>  <span class="co">/* 0 =&gt; 1024                            */</span></span>
+<span id="cb2-40"><a href="#cb2-40" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>   delete_queue_capacity<span class="op">;</span><span class="co">/* 0 =&gt; 1024                            */</span></span>
+<span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>   max_retire_records<span class="op">;</span>   <span class="co">/* 0 =&gt; 1024                            */</span></span>
+<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a>    <span class="dt">const</span> <span class="dt">char</span> <span class="op">*</span>app_name<span class="op">;</span></span>
+<span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>   app_version<span class="op">;</span></span>
+<span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span>      <span class="op">*</span>user_pNext<span class="op">;</span>           <span class="co">/* escape hatch, always last            */</span></span>
+<span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a><span class="op">}</span> ctx_desc<span class="op">;</span></span>
+<span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> ctx_init<span class="op">(</span>ctx <span class="op">*</span>c<span class="op">,</span> <span class="dt">const</span> ctx_desc <span class="op">*</span>desc<span class="op">);</span>   <span class="co">/* full public ctx in header design */</span></span>
+<span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> ctx_shutdown<span class="op">(</span>ctx <span class="op">*</span>c<span class="op">);</span>                     <span class="co">/* idempotent */</span></span>
+<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> ctx_wait_idle<span class="op">(</span>ctx <span class="op">*</span>c<span class="op">);</span></span></code></pre></div>
+<p><code>ctx</code> is one transparent, stack-allocated public struct
+(no <code>device</code>, no hidden accessors); <code>ctx_init</code>
+creates instance, invokes <code>create_surface</code> if provided
+(before device/queue selection, using the instance just created),
+selects the present queue for that surface, picks a physical
+<strong>candidate filtered by every required feature, extension,
+subfeature and descriptor limit</strong> (prefer
+<code>prefer_type</code>, then any qualifying Vulkan 1.3 device
+including lavapipe), stores the enabled <code>feature_chain</code>
+(core, v11, v12, v13, maintenance5, eds2, optional
+swapchain_maintenance1) in <code>device_state</code>, builds and
+<strong>verifies</strong> the <code>pNext</code> chain, and
+<code>MU_PANIC</code>s naming any missing requested feature/extension/
+limit. Only the five <code>REQUIRED_DEFAULT</code> bits are mandatory;
+maintenance5, EDS2, BDA, full_draw_index32 and swapchain_maintenance1
+are opt-in. There is no pipeline cache (D3) and no imageless-framebuffer
+feature (dynamic rendering has no framebuffers). <code>user_pNext</code>
+is appended last; chaining one of the layer-owned structs is UB and
+<code>MU_ASSERT</code>s in debug. Exact feature-bit → Vulkan field
+mapping and descriptor-indexing subfeatures/limits are in
+<code>HEADER_DESIGN.md</code> §3.3.</p>
+<p><strong>Feature/device validation (pass 4):</strong> descriptor
+indexing is not one boolean at runtime: enable and verify
+<code>shaderSampledImageArrayNonUniformIndexing</code>,
+<code>shaderStorageBufferArrayNonUniformIndexing</code>,
+<code>descriptorBindingPartiallyBound</code>; 16-bit storage maps to
+<code>storageBuffer16BitAccess</code> +
+<code>uniformAndStorageBuffer16BitAccess</code>; EDS2 and maintenance5
+map to their extension feature structs. Query descriptor limits
+(<code>maxPerStageDescriptorSampledImages</code>,
+<code>...Samplers</code>, <code>...StorageBuffers</code>,
+<code>maxDescriptorSet...</code>) and
+<code>vkGetDescriptorSetLayoutSupport</code> for both root layouts at
+boot; skip candidates that fail and report the missing item by name.
+Complete struct, nested hot/cold state layout and signatures are in
+<code>mu_vk/HEADER_DESIGN.md</code> §5.</p>
+<h3 id="dynamic-rendering-deletes-a-third-of-the-boilerplate">4.2
+Dynamic rendering deletes a third of the boilerplate</h3>
+<p>Vulkan 1.3 makes <code>VK_KHR_dynamic_rendering</code> core, so
+<strong>there is no <code>VkRenderPass</code> and no
+<code>VkFramebuffer</code> in this design at all</strong>. A pass is a
+POD described where it is used:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#define MU_VK_MAX_COLOR_ATTACHMENTS </span><span class="dv">8</span><span class="bu">u</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="kw">typedef</span> <span class="kw">struct</span> pass_desc <span class="op">{</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    target      target<span class="op">;</span>                          <span class="co">/* required; offscreen or swapchain */</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    LoadOp      color_load<span class="op">[</span>MU_VK_MAX_COLOR_ATTACHMENTS<span class="op">];</span>      <span class="co">/* 0 =&gt; CLEAR       */</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span>       clear_color<span class="op">[</span>MU_VK_MAX_COLOR_ATTACHMENTS<span class="op">][</span><span class="dv">4</span><span class="op">];</span>  <span class="co">/* 0 =&gt; black       */</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>    StoreOp     color_store<span class="op">[</span>MU_VK_MAX_COLOR_ATTACHMENTS<span class="op">];</span>      <span class="co">/* 0 =&gt; STORE       */</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    ImageLayout color_final_layouts<span class="op">[</span>MU_VK_MAX_COLOR_ATTACHMENTS<span class="op">];</span> <span class="co">/* 0 =&gt; default */</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>    LoadOp      depth_load<span class="op">;</span>                      <span class="co">/* 0 =&gt; CLEAR                       */</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span>       depth_clear<span class="op">;</span>                     <span class="co">/* 0 =&gt; 0.0 (reverse-Z far)         */</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>    StoreOp     depth_store<span class="op">;</span>                     <span class="co">/* 0 =&gt; STORE                       */</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>    ImageLayout depth_final_layout<span class="op">;</span>              <span class="co">/* 0 =&gt; target default              */</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a><span class="op">}</span> pass_desc<span class="op">;</span></span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> pass_begin<span class="op">(</span>cmd <span class="op">*</span>cmd<span class="op">,</span> <span class="dt">const</span> pass_desc <span class="op">*</span>desc<span class="op">);</span></span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> pass_end<span class="op">(</span>cmd <span class="op">*</span>cmd<span class="op">);</span></span></code></pre></div>
+<p>A zero-initialised <code>pass_desc</code> (except
+<code>target</code>) is the valid “clear every attachment and keep all
+results” pass; <code>color_final_layouts[i] == LAYOUT_UNDEFINED</code>
+or <code>depth_final_layout == LAYOUT_UNDEFINED</code> means the
+target’s documented default (swapchain: <code>PRESENT_SRC_KHR</code>;
+offscreen: default layout recorded in <code>target_info</code>), while a
+non-zero value is the explicit override per D1.
+<code>STORE_OP_DONT_CARE</code> (opt-in) lets transient attachment
+contents die; zero is <code>STORE</code>, so zero-init still preserves
+results. Passes take the <code>target</code> directly so offscreen and
+swapchain passes are identical without exposing per-swapchain-image
+handles. The number of objects the app must name to draw into an image
+goes from
+<code>renderPass + framebuffer + 2 subpass deps + barrier</code> to
+<strong>one struct</strong>.</p>
+<p>Explicit barriers use the compact array API (header §6.2):
+layer-owned Stage and Access flags,
+<code>image_barrier</code>/<code>buffer_barrier</code> arrays, one
+<code>vkCmdPipelineBarrier2</code> per <code>cmd_barrier</code>, and a
+CPU-side image-layout mirror supplying <code>oldLayout</code> (updated
+by create/upload/pass/barrier/recreate). Rejected alternatives and
+reasons are in §15b (D41).</p>
+<h3
+id="one-pipeline-recipe-rewritten-in-design-pass-2-the-first-version-was-wrong">4.3
+One pipeline recipe (rewritten in design pass 2 — the first version was
+wrong)</h3>
+<p><strong>The hole in pass 1:</strong> the recipe had no attachment
+formats. With dynamic rendering there is <strong>no
+<code>VkRenderPass</code> to carry them</strong>, so
+<code>vkCreateGraphicsPipelines</code> needs them via
+<code>VkPipelineRenderingCreateInfo</code> — a pipeline is only valid
+against the exact formats it was created with, and mismatching the pass
+is undefined behaviour, not an error you get back. Pass 1’s struct could
+not express that at all. Fixed below.</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">typedef</span> <span class="kw">struct</span> vertex_stream <span class="op">{</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span> stride_bytes<span class="op">;</span>      <span class="co">/* rule 21: bytes, not elements            */</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span> divisor<span class="op">;</span>           <span class="co">/* 0 =&gt; per-vertex, else per-instance     */</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="op">}</span> vertex_stream<span class="op">;</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="kw">typedef</span> <span class="kw">struct</span> vertex_attr <span class="op">{</span>               <span class="co">/* layer-owned: no Vk* in app API */</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span> location<span class="op">;</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span> binding<span class="op">;</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>    Format   format<span class="op">;</span></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span> offset_bytes<span class="op">;</span></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a><span class="op">}</span> vertex_attr<span class="op">;</span></span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a><span class="kw">typedef</span> <span class="kw">struct</span> vertex_desc <span class="op">{</span></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span> num_streams<span class="op">;</span>                       <span class="co">/* rule 18                  */</span></span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a>    vertex_stream streams<span class="op">[</span>MU_VK_MAX_VERTEX_STREAMS<span class="op">];</span></span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span> num_attrs<span class="op">;</span></span>
+<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a>    vertex_attr attrs<span class="op">[</span>MU_VK_MAX_VERTEX_ATTRS<span class="op">];</span></span>
+<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a>    VertexBuiltin builtin<span class="op">;</span>        <span class="co">/* 0 =&gt; VERTEX_BUILTIN_NONE: fullscreen tri */</span></span>
+<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a><span class="op">}</span> vertex_desc<span class="op">;</span></span>
+<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a><span class="co">/* Built-ins: VERTEX_BUILTIN_NONE (no input, fullscreen triangle),</span></span>
+<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a><span class="co"> * VERTEX_BUILTIN_PACKED (1 stream, pos/normal/uv/material),</span></span>
+<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a><span class="co"> * VERTEX_BUILTIN_DRAW2D (stream0 = mu_pos2d 8 B, stream1 = mu_attr2d 12 B,</span></span>
+<span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a><span class="co"> * 16-bit indices; sizes static-asserted in mu/mu_draw2d.h). */</span></span>
+<span id="cb4-25"><a href="#cb4-25" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a><span class="kw">typedef</span> <span class="kw">enum</span> Blend <span class="op">{</span></span>
+<span id="cb4-27"><a href="#cb4-27" aria-hidden="true" tabindex="-1"></a>    BLEND_NONE <span class="op">=</span> <span class="dv">0</span><span class="op">,</span>         <span class="co">/* opaque; zero-init default                         */</span></span>
+<span id="cb4-28"><a href="#cb4-28" aria-hidden="true" tabindex="-1"></a>    BLEND_ALPHA<span class="op">,</span>            <span class="co">/* SRC_ALPHA / ONE_MINUS_SRC_ALPHA                    */</span></span>
+<span id="cb4-29"><a href="#cb4-29" aria-hidden="true" tabindex="-1"></a>    BLEND_ADD<span class="op">,</span></span>
+<span id="cb4-30"><a href="#cb4-30" aria-hidden="true" tabindex="-1"></a>    BLEND_MULTIPLY<span class="op">,</span></span>
+<span id="cb4-31"><a href="#cb4-31" aria-hidden="true" tabindex="-1"></a>    BLEND_PREMULT<span class="op">,</span>          <span class="co">/* ONE / ONE_MINUS_SRC_ALPHA                          */</span></span>
+<span id="cb4-32"><a href="#cb4-32" aria-hidden="true" tabindex="-1"></a>    BLEND_EXPLICIT</span>
+<span id="cb4-33"><a href="#cb4-33" aria-hidden="true" tabindex="-1"></a><span class="op">}</span> Blend<span class="op">;</span></span>
+<span id="cb4-34"><a href="#cb4-34" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-35"><a href="#cb4-35" aria-hidden="true" tabindex="-1"></a><span class="kw">typedef</span> <span class="kw">struct</span> pipeline_desc <span class="op">{</span></span>
+<span id="cb4-36"><a href="#cb4-36" aria-hidden="true" tabindex="-1"></a>    program    program<span class="op">;</span>                 <span class="co">/* vs+fs, already loaded bytes */</span></span>
+<span id="cb4-37"><a href="#cb4-37" aria-hidden="true" tabindex="-1"></a>    <span class="co">/* ---- attachment contract: MUST match the pass this is recorded in ---- */</span></span>
+<span id="cb4-38"><a href="#cb4-38" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>         num_colors<span class="op">;</span></span>
+<span id="cb4-39"><a href="#cb4-39" aria-hidden="true" tabindex="-1"></a>    Format           color_formats<span class="op">[</span>MU_VK_MAX_COLOR_ATTACHMENTS<span class="op">];</span></span>
+<span id="cb4-40"><a href="#cb4-40" aria-hidden="true" tabindex="-1"></a>    Format           depth_format<span class="op">;</span>            <span class="co">/* FORMAT_UNDEFINED =&gt; none     */</span></span>
+<span id="cb4-41"><a href="#cb4-41" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>         sample_count<span class="op">;</span>            <span class="co">/* 0 =&gt; 1                       */</span></span>
+<span id="cb4-42"><a href="#cb4-42" aria-hidden="true" tabindex="-1"></a>    <span class="co">/* ---- fixed function, collapsed to the parts that are decisions ------- */</span></span>
+<span id="cb4-43"><a href="#cb4-43" aria-hidden="true" tabindex="-1"></a>    vertex_desc vertex<span class="op">;</span></span>
+<span id="cb4-44"><a href="#cb4-44" aria-hidden="true" tabindex="-1"></a>    Blend            blend<span class="op">[</span>MU_VK_MAX_COLOR_ATTACHMENTS<span class="op">];</span> <span class="co">/* 0 =&gt; BLEND_NONE   */</span></span>
+<span id="cb4-45"><a href="#cb4-45" aria-hidden="true" tabindex="-1"></a>    PrimitiveTopology topology<span class="op">;</span>               <span class="co">/* 0 =&gt; triangles               */</span></span>
+<span id="cb4-46"><a href="#cb4-46" aria-hidden="true" tabindex="-1"></a>    CullMode          cull<span class="op">;</span>                   <span class="co">/* 0 =&gt; back                    */</span></span>
+<span id="cb4-47"><a href="#cb4-47" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>          rasterizer_discard <span class="op">:</span> <span class="dv">1</span><span class="op">;</span> <span class="co">/* shadow volumes / depth-only  */</span></span>
+<span id="cb4-48"><a href="#cb4-48" aria-hidden="true" tabindex="-1"></a>    CompareOp         depth_compare<span class="op">;</span>          <span class="co">/* 0 =&gt; GREATER (reverse-Z, 7b) */</span></span>
+<span id="cb4-49"><a href="#cb4-49" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>          depth_write_off <span class="op">:</span> <span class="dv">1</span><span class="op">;</span>    <span class="co">/* 0 =&gt; depth write enabled     */</span></span>
+<span id="cb4-50"><a href="#cb4-50" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>          depth_bias_enable <span class="op">:</span> <span class="dv">1</span><span class="op">;</span>  <span class="co">/* nilo_toon&#39;s Z-offset needs it */</span></span>
+<span id="cb4-51"><a href="#cb4-51" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span>             depth_constant_bias<span class="op">;</span></span>
+<span id="cb4-52"><a href="#cb4-52" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span>             depth_slope_bias<span class="op">;</span></span>
+<span id="cb4-53"><a href="#cb4-53" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>          stencil <span class="op">:</span> <span class="dv">1</span><span class="op">;</span></span>
+<span id="cb4-54"><a href="#cb4-54" aria-hidden="true" tabindex="-1"></a>    PolygonMode       polygon<span class="op">;</span>                <span class="co">/* 0 =&gt; fill; wireframe debug   */</span></span>
+<span id="cb4-55"><a href="#cb4-55" aria-hidden="true" tabindex="-1"></a><span class="op">}</span> pipeline_desc<span class="op">;</span></span>
+<span id="cb4-56"><a href="#cb4-56" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-57"><a href="#cb4-57" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> pipeline_create<span class="op">(</span>ctx <span class="op">*</span>ctx<span class="op">,</span> <span class="dt">const</span> pipeline_desc <span class="op">*</span>desc<span class="op">,</span> pipeline <span class="op">*</span>out_pipe<span class="op">);</span></span>
+<span id="cb4-58"><a href="#cb4-58" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> pipeline_destroy<span class="op">(</span>ctx <span class="op">*</span>ctx<span class="op">,</span> pipeline p<span class="op">);</span></span>
+<span id="cb4-59"><a href="#cb4-59" aria-hidden="true" tabindex="-1"></a><span class="co">/* Debug builds only: refuse to record a pipeline into a pass whose formats differ. */</span></span>
+<span id="cb4-60"><a href="#cb4-60" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> pipeline_matches_pass<span class="op">(</span><span class="dt">const</span> pipeline <span class="op">*</span>p<span class="op">,</span> <span class="dt">const</span> pass_desc <span class="op">*</span>pass<span class="op">);</span></span></code></pre></div>
+<p>All enums that need a sane zero value use layer numbering starting at
+0 (<code>Format</code>/<code>ImageLayout</code>/<code>Aspect</code>
+mirror <code>VK_*</code> values directly; <code>LoadOp</code>,
+<code>PrimitiveTopology</code>, <code>CullMode</code>,
+<code>CompareOp</code>, <code>PolygonMode</code>, <code>Blend</code> use
+layer-defined 0-defaults, converted once at create). This fixes pass-1’s
+contradiction where <code>VkPrimitiveTopology</code> 0 is points,
+<code>VkCullModeFlags</code> 0 is none, and <code>VkCompareOp</code> 0
+is NEVER although the text promised zero = triangles / back /
+GREATER.</p>
+<p>Four further decisions, each removing setup rather than adding
+it:</p>
+<ol type="1">
+<li><strong>No <code>layout</code> field.</strong> With one bindless
+root set (§6) there is <strong>one <code>VkPipelineLayout</code> per
+pipeline domain (graphics/compute)</strong>, created at boot. The recipe
+cannot get the layout wrong, and the app never sees the word
+<code>layout</code>.</li>
+<li><strong><code>pipeline_desc</code> is zero-init-valid</strong>
+(except <code>program</code>) for “opaque, reverse-Z, depth-write, no
+blend, no vertex input (fullscreen triangle), triangles, 1 sample”.
+<code>depth_write_off</code> is used instead of <code>depth_write</code>
+so zero means depth write ON. Vertex input zero =
+<code>VERTEX_BUILTIN_NONE</code> (fullscreen triangle), not packed
+input; set <code>VERTEX_BUILTIN_PACKED</code> explicitly for mesh
+pipelines. This property is asserted in the tests.</li>
+<li><strong>Creation is a load-time act, enforced.</strong> D3 says no
+cache and no implicit recreation, so a PSO create at frame time is a
+hitch the app caused. Debug <code>pipeline_create</code> asserts no
+frame is in flight, and debug builds attach
+<code>VK_EXT_pipeline_creation_feedback</code> and log the
+<strong>measured</strong> create cost in ms.</li>
+<li><strong>Dynamic state is queried, not assumed.</strong>
+Viewport/scissor <em>set-with-count</em> is 1.3, but per-draw
+<code>blendEnable</code> / <code>depthBiasEnable</code> come from
+<code>VK_EXT_extended_dynamic_state2</code>. The layer reads
+<code>VkPhysicalDeviceVulkan13Features</code> and the EDS2 feature
+struct at boot and records which path it got; §11 counts state-change
+calls so the fallback is measured rather than silently worse.</li>
+</ol>
+<p><strong>D17:</strong> <code>spec_consts</code> is deleted from
+<code>pipeline_desc</code>; <code>bindings.h</code> is the single source
+of truth for launch/format constants.</p>
+<p>What the recipe still does <strong>not</strong> do: hash recipes into
+a cache (D3: none), or expose
+<code>VkPipelineRasterizationStateCreateInfo</code> /
+<code>…DepthStencil…</code> / <code>…ColorBlend…</code> as nested
+structs. The layer fills those ten structs from the fields above; that
+translation <em>is</em> the product.</p>
+<h3 id="setup-cost-is-a-metric-not-a-vibe">4.4 Setup cost is a metric,
+not a vibe</h3>
+<p>The gate in §11 counts lines-to-first-triangle and <strong>how many
+<code>Vk*</code> types the app must name</strong> (target: zero outside
+<code>*</code> wrappers). A layer that hides Vulkan but leaks
+<code>VkImageView</code> through its API has not solved the problem you
+described.</p>
+<hr />
+<h2 id="enemy-2-resource-management">5. Enemy #2 — resource
+management</h2>
+<h3
+id="three-lifetime-domains-one-allocator-strategy-each-root-rule-11">5.1
+Three lifetime domains, one allocator strategy each (root rule 11)</h3>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>Domain</th>
+<th>Backing</th>
+<th>Allocation happens</th>
+<th>Destroy happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>boot</strong></td>
+<td>VMA, <code>VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT</code></td>
+<td>before frame 1</td>
+<td>before shutdown</td>
+</tr>
+<tr>
+<td><strong>persistent</strong></td>
+<td>VMA device-local (textures, meshes, RTs)</td>
+<td>asset load / hot path with pool warm</td>
+<td>timeline-keyed <code>mu_deferred_free</code> queue</td>
+</tr>
+<tr>
+<td><strong>transient (per-frame)</strong></td>
+<td><strong>one ring per buffer usage</strong> (D9): uniform + vertex
+device-local rings, host-visible staging ring; bump cursor from
+<code>mu_frame_allocator</code></td>
+<td>never — cursor reset only</td>
+<td>never</td>
+</tr>
+</tbody>
+</table>
+<p>The transient row is the load-bearing one:
+<code>vkAllocateMemory</code> inside a frame is banned outright. A
+frame-lane arena hands out offsets into a preallocated ring; the ring’s
+write cursor only advances up to the tail the GPU has finished with
+(fence/timeline tracked). <strong>D5 policy:</strong> when a ring is
+full, debug builds <code>MU_PANIC</code>; release returns
+<code>false</code> from
+<code>uniform_push</code>/<code>vertex_push</code> and the caller
+degrades or drops the frame.</p>
+<p>Ring size policy (D27): compile-time defaults
+<code>MU_VK_RING_UNIFORM_DEFAULT_BYTES</code> (256 KiB),
+<code>MU_VK_RING_VERTEX_DEFAULT_BYTES</code> (12 MiB),
+<code>MU_VK_RING_STAGING_DEFAULT_BYTES</code> (24 MiB), all
+<strong>total</strong> ring sizes split across the 3 in-flight frames
+(≈85 KiB / 4 MiB / 8 MiB per frame). Each is overridable at runtime in
+<code>ctx_desc</code> (<code>0</code> = use default). Costs on a
+discrete GPU: uniform + vertex rings are device-local VRAM (~12.25 MiB
+total), staging is host-visible RAM (~24 MiB total); on lavapipe /
+integrated all are system RAM. Rationale for compile-time defaults +
+runtime overrides: fixed budgets and zero invalid configs in the common
+case, while tests can pass tiny rings to exercise the overrun path and
+apps can tune per device.</p>
+<p><code>mu_frame_allocator</code> is already lane-shaped —
+<code>mu_frame_allocator_init(f, bytes_per_lane)</code>,
+<code>begin_frame</code>, <code>current</code>,
+<code>alloc(f, size, alignment)</code> — so single-thread now (§1 D8)
+and N lanes later cost nothing at call sites. That is the design reason
+to use it rather than a plain bump pointer.</p>
+<h3
+id="deferred-destruction-is-the-whole-footgun-so-it-is-the-default">5.2
+Deferred destruction is the whole footgun, so it is the default</h3>
+<p>Destroying a
+<code>VkBuffer</code>/<code>VkImage</code>/<code>VmaAllocation</code>
+that an in-flight frame still references is undefined. The layer’s
+<code>destroy</code> <strong>never</strong> destroys synchronously: the
+handle dies immediately (generation bump), and the GPU object is pushed
+into a <strong>timeline-keyed</strong> queue, freed when the completion
+value of the submission that could reference it has passed.</p>
+<p><code>external/mu_lib/mu/mu_deferred_free.h</code> is redesigned
+(breaking change) from the old frame-bucket bucket array into one keyed
+FIFO ring, so a single container serves CPU frame delays and GPU
+timeline values:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span>     mu_deferred_free_init<span class="op">(</span>mu_deferred_free <span class="op">*</span>q<span class="op">,</span> <span class="dt">uint32_t</span> capacity<span class="op">,</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>                               mu_deferred_free_fn fn<span class="op">,</span> <span class="dt">void</span> <span class="op">*</span>user<span class="op">);</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span>     mu_deferred_free_push<span class="op">(</span>mu_deferred_free <span class="op">*</span>q<span class="op">,</span> <span class="dt">uint64_t</span> retire_value<span class="op">,</span> <span class="dt">void</span> <span class="op">*</span>ptr<span class="op">);</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span>     mu_deferred_free_push_after<span class="op">(</span>mu_deferred_free <span class="op">*</span>q<span class="op">,</span> <span class="dt">uint64_t</span> current<span class="op">,</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>                                     <span class="dt">uint32_t</span> delay<span class="op">,</span> <span class="dt">void</span> <span class="op">*</span>ptr<span class="op">);</span> <span class="co">/* current + delay */</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="dt">uint32_t</span> mu_deferred_free_reap<span class="op">(</span>mu_deferred_free <span class="op">*</span>q<span class="op">,</span> <span class="dt">uint64_t</span> completed_value<span class="op">);</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span>     mu_deferred_free_reserve<span class="op">(</span>mu_deferred_free <span class="op">*</span>q<span class="op">,</span> <span class="dt">uint32_t</span> capacity<span class="op">);</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span>     mu_deferred_free_drain<span class="op">(</span>mu_deferred_free <span class="op">*</span>q<span class="op">);</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span>     mu_deferred_free_destroy<span class="op">(</span>mu_deferred_free <span class="op">*</span>q<span class="op">);</span></span></code></pre></div>
+<p>Old <code>init(frames, ...)</code>, <code>push(ptr)</code>,
+<code>advance()</code> bucket API is removed; <code>mu_lib</code>
+tests/docs are updated with keyed cases. Keys are non-decreasing;
+<code>reap</code> pops the head while
+<code>retire_value &lt;= completed_value</code> and invokes the
+callback.</p>
+<p><strong>Clock.</strong> <code>frame_begin</code> waits the current
+slot’s previous timeline value (skip if never submitted; no unsigned
+<code>frame - N</code> subtraction), then reserves
+<code>frame.timeline_value = ++counter</code> and
+<code>frame_submit</code> signals it on the timeline semaphore. A
+destroy during recording tags that reserved value; a destroy outside a
+frame tags <code>last_submitted_timeline</code>. <code>frame_end</code>
+reads <code>vkGetSemaphoreCounterValue</code> (checking result) and
+calls <code>reap</code>. A dropped/aborted frame uses
+<code>frame_abort</code>, which resets the command buffer, submits an
+empty/layout-transition submit that waits the acquire semaphore and
+signals the reserved timeline value (and present semaphore), presents if
+swapchain, then finishes frame (reap) just like <code>frame_end</code>;
+offscreen skips present. Keys are non-decreasing (debug assert); values
+strictly increase; device/surface lost maps to status and device lost
+poisons ctx.</p>
+<p><strong>Payload.</strong> The queue stores one <code>void *</code>;
+that pointer cannot be the handle slot because the slot is reused
+immediately. The layer allocates a <strong>retire record</strong> from a
+preallocated pool</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">typedef</span> <span class="kw">struct</span> retire_record <span class="op">{</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint8_t</span> kind<span class="op">;</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="co">/* union of { VkBuffer, VmaAllocation } / { VkImage, VmaAllocation } / ... */</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="op">}</span> retire_record<span class="op">;</span></span></code></pre></div>
+<p>pushes its <strong>index token</strong> (not a raw pointer:
+<code>frame_begin</code> growth may reallocate/move the record array),
+frees the handle, and the reap callback destroys the Vk/VMA object and
+returns the record to the free list. No <code>malloc</code> on the frame
+path.</p>
+<p><strong>Growth and overflow.</strong> Defaults: 1024 queue entries,
+1024 retire records (≈60–70 KiB resident), overridable in
+<code>ctx_desc</code>. At <code>frame_begin</code>, growth to
+<code>max(capacity, previous_peak * 2)</code> happens only at that safe
+point. Mid-frame overflow is <code>MU_PANIC</code> in debug; in release
+it waits/reaps oldest completed entries and grows at the next
+<code>frame_begin</code>. At shutdown <code>ctx_wait_idle</code> then
+<code>drain()</code> retires everything.</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> buffer_destroy<span class="op">(</span>ctx <span class="op">*</span>c<span class="op">,</span> buffer b<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    buffer_slot <span class="op">*</span>s <span class="op">=</span> buffer_slot_of<span class="op">(</span>c<span class="op">,</span> b<span class="op">);</span>        <span class="co">/* generation-checked */</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    retire_record <span class="op">*</span>r <span class="op">=</span> retire_alloc<span class="op">(&amp;</span>c<span class="op">-&gt;</span>deletes<span class="op">);</span> <span class="co">/* preallocated free-list */</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    <span class="op">*</span>r <span class="op">=</span> <span class="op">(</span>retire_record<span class="op">){</span> <span class="op">.</span>kind <span class="op">=</span> RETIRE_BUFFER<span class="op">,</span> <span class="op">.</span>buf <span class="op">=</span> s<span class="op">-&gt;</span>buf<span class="op">,</span> <span class="op">.</span>alloc <span class="op">=</span> s<span class="op">-&gt;</span>alloc <span class="op">};</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    mu_deferred_free_push<span class="op">(&amp;</span>c<span class="op">-&gt;</span>deletes<span class="op">.</span>queue<span class="op">,</span> delete_clock<span class="op">(</span>c<span class="op">),</span> retire_token<span class="op">(</span>r<span class="op">));</span></span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>    mu_handle_pool_free<span class="op">(&amp;</span>c<span class="op">-&gt;</span>buffers<span class="op">,</span> b<span class="op">.</span>h<span class="op">);</span>        <span class="co">/* gen++ =&gt; stale handle dies now */</span></span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>Reusable bindless slot ids are tied to the same retire clock: an id
+is not handed out again until the timeline value using it has
+completed.</p>
+<p>Corollary that must be true and is testable: after
+<code>destroy</code>, every stale handle for that slot fails
+<code>mu_handle_pool_valid()</code> in debug rather than aliasing a new
+resource. That is exactly what <code>mu_handle_t</code>’s generation
+field is for; <code>test/t_leak.c</code> asserts it.</p>
+<h3 id="registry-with-a-leak-gate-you-can-actually-run">5.3 Registry,
+with a leak gate you can actually run</h3>
+<p>One typed pool per resource kind (<code>mu_handle_pool</code> —
+<code>init(elem_size, initial_cap)</code>,
+<code>alloc(init_elem)</code>, <code>resolve</code>, <code>get</code>,
+<code>valid</code>) holding
+<code>VkBuffer + VmaAllocation + size_bytes + owner_tag + debug_name</code>.
+Debug builds:</p>
+<ul>
+<li>every resource is named via <code>VK_EXT_debug_utils</code>
+<code>vkSetDebugUtilsObjectNameEXT</code>, so Validation Errors and
+RenderDoc say <code>tex.albedo_2k</code>, not
+<code>VkImage 0x55f...</code>;</li>
+<li><code>ctx_shutdown()</code> asserts each pool
+<code>num_live == 0</code> and prints the leaks with their owner tag. A
+layer that can say “these 4 images leaked from <code>asset/font</code>”
+turns a day of hunting into a minute — this is what “resource
+management” is really about;</li>
+<li>VMA statistics
+(<code>VmaPoolInfo</code>/<code>vmaCalculateStatistics</code>) are
+pulled once per frame in debug into named counters, never per
+allocation.</li>
+</ul>
+<h3
+id="upload-path-the-boring-200-lines-everyone-writes-differently">5.4
+Upload path (the boring 200 lines everyone writes differently)</h3>
+<p><code>image_upload(ctx, image, const image_upload_desc *desc)</code>
+(header §6.1) is the only high-level upload: <code>mip_level</code>,
+<code>array_layer</code>, <code>offset[3]</code>, <code>extent[3]</code>
+(0 = remaining to edge), <code>row_pitch_bytes</code> (0 = tightly
+packed), pixels and <code>size_bytes</code>; validates
+bounds/usage/format and image has
+<code>VK_IMAGE_USAGE_TRANSFER_DST_BIT</code>. It copies the source bytes
+into the staging ring (<code>VK_BUFFER_USAGE_TRANSFER_SRC_BIT</code>,
+host-visible|coherent) <strong>immediately</strong>, so the caller may
+free/reuse the source after return, and appends a preallocated
+pending-upload record (capacity <code>MU_VK_MAX_PENDING_UPLOADS</code>
+default 1024, overridable in <code>ctx_desc</code>). If a frame is
+active the record appends <code>vkCmdCopyBufferToImage</code> + layout
+transition/barrier to that frame’s command buffer; outside a frame it is
+batched at the next <code>frame_begin</code> into that frame’s command
+buffer. Transfer completes on the <strong>graphics frame command
+buffer/queue</strong> (with
+<code>TRANSFER_DST -&gt; SHADER_READ_ONLY_OPTIMAL</code> barrier, or
+target layout), updates the layout mirror, and returns
+<code>STATUS_OK</code>, <code>STATUS_RING_FULL</code> (staging ring or
+pending list full; debug assert for bad-param), or
+<code>STATUS_BAD_PARAM</code>. No per-image host stall, no
+<code>vkQueueWaitIdle</code> in a frame path. The dedicated transfer
+queue family (if present) is created but reserved for future explicit
+transfers; v1 uploads never use it because a transfer queue would need
+its own command buffer/submission, semaphore/ownership handoff and
+queue-family release/acquire barriers or concurrent sharing.</p>
+<p>Explicit barriers use
+<code>cmd_barrier(ctx, &amp;barrier_desc)</code> with compact
+<code>image_barrier</code>/<code>buffer_barrier</code> arrays and
+layer-owned <code>Stage</code>/<code>Access</code> flags;
+<code>oldLayout</code> comes from the layer’s per-image layout mirror. A
+layer where you can forget the barrier has not solved resource
+management either — the API is explicit, but the app never tracks
+<code>oldLayout</code> manually.</p>
+<hr />
+<h2
+id="bindless-slot-model-rewritten-pass-4-pass-1-and-pass-3-both-raced">6.
+Bindless slot model (rewritten pass 4 — pass 1 and pass 3 both
+raced)</h2>
+<p><strong>The bug in pass 1.</strong> It said “one root descriptor set,
+bound once per frame, <code>UPDATE_AFTER_BIND</code>, update slots
+freely.” That is illegal: you may not write a descriptor that a frame
+<strong>still in flight</strong> is reading.
+<code>UPDATE_AFTER_BIND</code> permits the write; it does not make the
+write safe.</p>
+<p><strong>The bug still in pass 3.</strong> Pass 2 introduced 3 frame
+sets, but pass 3 still said to flush dirty slots into <strong>all 3 sets
+at <code>frame_begin</code></strong>. At <code>frame_begin</code> only
+the current slot was waited for; the other two sets can still be read by
+the other two in-flight frames. Writing them is the same race multiplied
+by 3.</p>
+<p><strong>The pass-4 fix — per-slot dirty bitsets, flush only the freed
+slot’s set:</strong></p>
+<pre><code>boot:     create MU_VK_FRAMES_IN_FLIGHT (=3) descriptor sets, identical layout,
+          all slots pre-filled with a placeholder (see below); allocate 3 dirty
+          bitsets per kind + counts + one update-scratch block.
+change:   bind/unbind sets that slot id in ALL 3 bitsets/counts (O(1), 1 bit).
+frame N:  frame_begin(slot): wait that slot&#39;s previous timeline value
+          then if slot bitsets dirty:
+              build VkWriteDescriptorSet entries from unique set bits
+              ONE vkUpdateDescriptorSets call for ALL dirty images+buffers+samplers
+              clear ONLY that slot&#39;s bitsets
+          vkCmdBindDescriptorSets(root_set[frame_slot]) once per pass_begin.
+draw:     push constants + dynamic UBO/ring binds (see §6.7 / header).</code></pre>
+<p>Optional <code>bindless_flush(ctx)</code> (only before the frame’s
+first <code>pass_begin</code>) flushes the current slot immediately with
+the same one-call path; binds/unbinds made during recording otherwise
+become visible at the next <code>frame_begin</code> for each slot (each
+slot catches up on its own next turn).</p>
+<p>Why this shape, feature by feature:</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Piece</th>
+<th>Choice</th>
+<th>Why / rejected alternative</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dirty tracking</td>
+<td>per-slot <strong>dirty bitsets + counts</strong>
+(<code>uint64_t[]</code> per kind, boot allocated; 4096 slots = 64
+words)</td>
+<td>O(1) bit set in 3 tiny arrays; clean slot checks count and does zero
+scan; dirty slot scans 64 words only. Rejected: one global dirty set
+(lagging slots miss changes); per-slot <code>mu_sparse_set</code> (3
+larger scattered arrays; not needed for 4096); change log + per-slot
+cursors (duplicate entries need coalescing scratch, log lifetime covers
+3 slots/grows)</td>
+</tr>
+<tr>
+<td>Bound validation</td>
+<td>a <code>mu_sparse_set</code> of <em>live-bound</em> slots in
+debug</td>
+<td>debug-only check “is slot N actually bound before a draw that
+references N”; release compiles out</td>
+</tr>
+<tr>
+<td>Frame sets</td>
+<td>3 sets; <strong>only <code>sets[frame_slot]</code> written after
+that slot’s wait</strong></td>
+<td>makes <code>UPDATE_AFTER_BIND</code> <strong>unnecessary</strong> →
+drop it. We keep <code>PARTIALLY_BOUND</code> only. Rejected: write all
+3 sets (pending-frame race); <code>UPDATE_AFTER_BIND</code> (does not
+make concurrent read/write safe; extra flags/driver slow paths)</td>
+</tr>
+<tr>
+<td>Update calls</td>
+<td><strong>one</strong> <code>vkUpdateDescriptorSets</code> call per
+dirty slot containing all dirty image/buffer/sampler writes;
+boot-allocated scratch sized to capacities</td>
+<td>API calls and write entries are separate costs: clean frame = 0
+calls / 0 writes; dirty flush = 1 call / unique-slot writes. Rejected:
+one call per slot/kind/entry (more host call overhead for same
+writes)</td>
+</tr>
+<tr>
+<td>Optional flush</td>
+<td><code>bindless_flush()</code> before first <code>pass_begin</code>
+for same-frame visibility</td>
+<td>costs the same as next frame’s auto-flush only when invoked; no cost
+if unused. Rejected: always update mid-frame (unsafe after
+bind/pending); no way to see recording-time changes until next frame
+(some users may need it)</td>
+</tr>
+<tr>
+<td>Cost</td>
+<td>unique dirty slots × one <code>VkWriteDescriptorSet</code>
+entry</td>
+<td>bounded by <em>what changed</em>, not by capacity; one batched call
+per flush. A frame that changes nothing issues <strong>zero</strong>
+descriptor calls</td>
+</tr>
+<tr>
+<td>Image slots</td>
+<td><code>mu_id_pool_create_id</code> <strong>[verified]</strong></td>
+<td>recycled integer index; <code>mu_id_pool.h</code> documents itself
+as for “bindless slots”</td>
+</tr>
+<tr>
+<td>Array / atlas ranges</td>
+<td><code>mu_id_pool_create_range_id(&amp;pool, &amp;id, count)</code>
+<strong>[verified]</strong></td>
+<td>bindless needs contiguous ranges for
+<code>Texture2DArray</code>-style access; a flat id allocator cannot
+give that</td>
+</tr>
+<tr>
+<td>Slot release</td>
+<td>a slot is <strong>not</strong> reusable until its owner’s retire
+timeline value has passed</td>
+<td>the subtle one: freeing the index early lets a new texture land in a
+descriptor that an in-flight frame still resolves. Reuse is therefore
+tied to the same <code>mu_deferred_free</code> retire clock as §5.2, not
+to the destroy call</td>
+</tr>
+<tr>
+<td>Unbind API</td>
+<td>typed <code>image_unbind</code>, <code>buffer_unbind</code>,
+<code>sampler_unbind</code></td>
+<td>rejects a single ambiguous <code>slot_unbind(slot)</code>
+(image/buffer slot ids overlap) and encoded kind bits (shader slot ids
+stay plain per-kind indices)</td>
+</tr>
+<tr>
+<td>Feature validation</td>
+<td>enable/verify <code>descriptorIndexing</code> +
+<code>shaderSampledImageArrayNonUniformIndexing</code>,
+<code>shaderStorageBufferArrayNonUniformIndexing</code>,
+<code>descriptorBindingPartiallyBound</code>; check descriptor limits +
+<code>vkGetDescriptorSetLayoutSupport</code> at boot</td>
+<td>rejected assuming Vulkan 1.3 implies subfeatures/limits; missing
+item reported by name before device selection</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Decoupled samplers, not combined image samplers.</strong>
+Pass 1 said “combined image sampler + 16 baked samplers”, which is
+quietly wrong: with a combined descriptor, the <em>same texture</em>
+filtered two different ways needs two slots, so capacity becomes
+textures × samplers. Using <code>VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE</code>
+for the image array plus a separate small
+<code>VK_DESCRIPTOR_TYPE_SAMPLER</code> array keeps slot cost linear in
+textures. <code>mu/shaders/shadows.slang</code>’s
+<code>mu_pcf_bilinear(Texture2D&lt;float&gt;, SamplerComparisonState, …)</code>
+<strong>[verified signature]</strong> already takes the sampler as a
+separate argument, so the shader library is written for the decoupled
+model either way. <strong>D15 resolved:</strong> v1 uses the decoupled
+model (<code>SAMPLED_IMAGE</code> array + separate <code>SAMPLER</code>
+array of 16). The caveat remains real: on some mobile GPUs a separate
+sampler costs an extra address translation. Measure <code>fs_pbr</code>
+both ways on the RX 9070 XT later before treating the choice as
+universally optimal (root rule 14); no v1 blocker.</p>
+<p><strong>Placeholders, so an unbound read is visible instead of
+undefined.</strong> At boot every image slot gets a 1×1
+<strong>magenta/white checker</strong> and every buffer slot a
+zero-filled buffer, and <code>layout</code> is set to
+<code>SHADER_READ_ONLY_OPTIMAL</code>. Reason: bindless never gives you
+a validation error for reading slot 4011 that nothing bound — you get
+whatever memory the descriptor happened to reference. A magenta square
+on screen is a bug report you can see; an uninitialised read is a
+week.</p>
+<p><strong>Capacity and its CPU footprint, stated so it can be
+questioned.</strong> Defaults <code>MU_VK_MAX_IMAGE_SLOTS = 4096</code>,
+<code>MU_VK_MAX_BUFFER_SLOTS = 4096</code>,
+<code>MU_VK_MAX_SAMPLERS = 16</code>, each overridable in
+<code>ctx_desc</code> (<code>0</code> = default). The CPU mirror is one
+<code>MU_ALIGN(64)</code> array of
+<code>{ handle, view_or_buffer, layout, kind_bits, owner_tag }</code> ≈
+24 B/slot → <strong>~96 KB per array, ~200 KB total, resident from
+boot</strong>. The dirty bitsets are tiny (4096 slots → 64
+<code>uint64_t</code> = 512 B per kind per slot; 3 slots × 2 big kinds ≈
+3 KiB), plus one boot-allocated update-scratch block sized to the
+effective capacities (worst case writes = all image+buffer+sampler
+slots). That is the price of O(1) index-addressed validation plus
+allocation-free batched updates, and §11 reports both RSS and flush
+calls/writes separately so nobody pays it by accident.</p>
+<h3 id="b.-the-mirror-is-generated-not-hand-written-d10d16">6b. The
+mirror is generated, not hand-written (D10/D16)</h3>
+<p><strong>Scope (pass 2):</strong>
+<code>external/mu_lib/mu/shaders</code> is <strong>ignored</strong> in
+this project; the layer carries its own minimal Slang shaders in
+<code>mu_vk/shaders/</code>. The generator and <code>bindings.h</code>
+apply to those shaders. When <code>mu/shaders</code> is revisited later,
+the same generator applies to it.</p>
+<p><strong>Problem:</strong> CPU C structs and GPU Slang/SPIR-V structs
+independently encode the same contract (push-constant offsets/size,
+descriptor binding indices and array sizes, launch sizes, format
+constants, vertex/G-buffer byte layouts). A shader edit that reorders or
+pads a struct otherwise compiles cleanly on both sides and silently
+reads/writes wrong bytes.</p>
+<p><strong>D10 resolved — scoped constants + layouts:</strong> -
+generate constants the shaders use (<code>MU_WG_*</code>, format
+constants); - generate push-constant struct field offsets and total
+<code>size_bytes</code>, descriptor binding indices and descriptor array
+sizes; - generate <code>MU_STATIC_ASSERT</code>s tying hand-written CPU
+mirror structs to the reflected sizes/offsets, so drift is a compile
+error; - generate vertex/G-buffer packed byte layouts
+<strong>only</strong> for explicitly laid-out records the CPU writes;
+CPU-only facts (vertex stream assignment/formats in
+<code>pipeline_desc</code>) are covered by generated asserts where the
+shader declares <code>location</code> attributes. - not full generic
+reflection: no generated replacement C types for every struct.</p>
+<p><strong>D16 resolved — reflect compiled SPIR-V</strong>, not the
+Slang AST: SPIR-V gives the binding that survived optimization. Unused
+fields disappearing from SPIR-V is expected; removing them from the CPU
+mirror then surfaces as a failed assert. The generator emits only what
+survived, and the generated header is committed and diffed by
+<code>make bindings-check</code>.</p>
+<pre><code>mu_vk/shaders/*.slang --slangc--&gt; spirv/ + [gen_bindings.cpp] SPIR-V reflection
+                                          |
+                                          +--&gt; mu_vk/generated/bindings.h
+                                               (generated, committed, diff-checked)</code></pre>
+<ul>
+<li><code>mu_vk/tools/gen_bindings.cpp</code> — build-time C++ host tool
+using <code>slang.h</code> from slang v2026.24.2 (present locally
+<strong>[verified]</strong>), reflecting the compiled SPIR-V. Layer
+itself stays SPIR-V-agnostic and C99-clean.</li>
+<li><code>bindings.h</code> is regenerated then reviewed;
+<code>make bindings-check</code> fails on a non-empty diff.</li>
+<li><code>test/t_record_cost</code>/tests compile against generated
+asserts; drift is caught at build time, not as a black screen.</li>
+<li>Cost: <code>libslang</code> is a build-time dependency only (~30 MB)
+and the tool is C++; acceptable tooling rule as with
+<code>mu_audio.h</code>/miniaudio.</li>
+</ul>
+<h2 id="frame-flow">7. Frame flow</h2>
+<pre><code>frame_begin(ctx, t)            grow delete queue/record pool if previous peak higher
+    |                          poison check; if swapchain suspended -&gt; NOT_READY
+    |                          wait THIS slot&#39;s previous timeline value (skip first use)
+    |                          acquire swapchain image (sync2; status mapping;
+    |                          OOD/TIMEOUT return before reserving timeline)
+    v                          reserve frames[slot].timeline_value = ++counter
+[ app records ]               reset transient arena/ring cursors (no alloc)
+                              flush dirty bindless bitsets for THIS slot only:
+                                one vkUpdateDescriptorSets call (0 if clean)
+                              apply pending uploads in this frame&#39;s CB
+                              pass_begin -&gt; bind root set (once)
+                              -&gt; bind program (only on change)
+                              -&gt; push constants + dynamic UBO/ring binds
+                              -&gt; draw / dispatch
+                              -&gt; pass_end
+frame_submit(ctx)             one vkQueueSubmit2: wait acquire binary sem,
+                              signal present binary sem (if swapchain)
+                              + timeline sem (reserved value)
+present(ctx)                  present; SUBOPTIMAL -&gt; status/flag recreate,
+                              OUT_OF_DATE -&gt; status; never infer present completion
+                              from the frame fence/timeline
+frame_end(ctx)                read completed timeline (check result)
+                              -&gt; mu_deferred_free_reap(completed)
+                              -&gt; leak/stat counters, VMA stats (debug only)</code></pre>
+<p>Call order is
+<code>begin -&gt; record -&gt; submit -&gt; present -&gt; end</code> for
+swapchain targets; offscreen targets skip <code>present</code>. If
+recording decides to drop the unsubmitted frame (e.g. ring full in
+release), call <code>frame_abort(ctx)</code> before
+<code>frame_submit</code>/<code>present</code>/<code>end</code>: it
+resets the command buffer, submits an empty (or image-to-present-layout
+transition) submission that waits the acquire semaphore, signals the
+reserved timeline value and present semaphore, presents the acquired
+image for a swapchain target (offscreen skips present), and performs the
+reap half of <code>frame_end</code>. Wrong order or a dead handle is a
+debug assert / <code>STATUS_BAD_STATE</code> in release.</p>
+<p>Sync objects, all created at boot, all ring-shaped:
+<code>VK_KHR_synchronization2</code> (1.3 core)
+<code>VkSemaphoreSubmitInfo</code> with <strong>binary sems for
+acquire→present</strong> (swapchain’s requirement) plus <strong>one
+timeline sem</strong> for “GPU reached submission N”, which is what the
+transient rings, frame-slot reuse and the retire queue actually need. A
+timeline gives CPU-side <code>wait(value)</code> without a per-frame
+fence pool — that is the reason it is in the design rather than N
+fences. A dropped frame still advances/signals its reserved value so
+entries keyed to it can reap. Waits use the slot’s previous submitted
+value (never unsigned <code>frame_id - N</code>, which underflows on
+first frames); timeline keys are non-decreasing and strictly advancing;
+wait/get/submit results are checked.</p>
+<p>Swapchain acquire status: <code>OUT_OF_DATE</code> means no image was
+acquired -&gt; do not submit/present/recreate blindly; return
+<code>STATUS_OUT_OF_DATE</code>, caller reattaches (unless
+suspended/minimized). <code>SUBOPTIMAL</code> means an image was
+acquired -&gt; finish this frame, then reattach.
+<code>TIMEOUT</code>/<code>NOT_READY</code> skip;
+<code>SURFACE_LOST</code> returns <code>STATUS_SURFACE_LOST</code>;
+<code>DEVICE_LOST</code> returns <code>STATUS_DEVICE_LOST</code> and
+poisons ctx. Present maps
+<code>OUT_OF_DATE</code>/<code>SUBOPTIMAL</code> similarly and lost
+statuses as above. Present completion is a WSI lifecycle, not the render
+fence: use <code>VK_EXT_swapchain_maintenance1</code> present fences
+when enabled, else <code>vkDeviceWaitIdle</code> before destroying a
+retired swapchain (§8).</p>
+<p>Resize / minimize: <code>OUT_OF_DATE</code> is not an error. Policy:
+present/acquire returns a status; the app recreates only swapchain + RTs
+whose extent changed (<code>target_reattach</code>), transient rings
+untouched. <code>target_reattach(ctx, t, 0, 0)</code> on a swapchain
+target is a deferred no-op that keeps the old target, marks
+<code>suspended</code>, and returns <code>STATUS_NOT_READY</code>;
+<code>frame_begin</code> returns <code>STATUS_NOT_READY</code> while
+suspended without touching slot/timeline state. A positive extent
+reattaches (requery capabilities, create new with
+<code>oldSwapchain = old</code>, then retire old).
+<code>OUT_OF_DATE</code> for minimize would invite a recreate loop,
+<code>BAD_PARAM</code> would blame the app for a legitimate event, and
+creating 0×0 is invalid Vulkan. That path has a test even in headless CI
+(§12).</p>
+<hr />
+<h2
+id="b.-clip-space-and-depth-the-layer-must-not-invent-a-convention">7b.
+Clip space and depth — the layer must not invent a convention</h2>
+<p>The repo <strong>already</strong> committed to this and the renderer
+has to match it:</p>
+<ul>
+<li><code>mu_math.h</code> ships <code>mu_mat4_perspective_zo</code> —
+documented as <em>“Right-handed, zero-to-one depth (D3D / Vulkan / Metal
+/ WebGPU)”</em> — separate from the GL <code>[-1,1]</code>
+<code>mu_mat4_perspective</code> <strong>[verified]</strong>.</li>
+<li>Its comment states the Vulkan-specific part explicitly: <em>“Vulkan
+additionally wants the Y flip; apply it to the view matrix (or negate
+<code>r[5]</code>) at the call site so this stays the same projection
+every other API sees.”</em> <strong>[verified]</strong> So the flip
+belongs to <strong>this layer</strong>, not to the projection
+function.</li>
+<li>The GPU side already has the helpers:
+<code>mu_uv_to_ndc_flipped</code> and <code>mu_ndc_to_uv</code> in
+<code>mu/shaders/dispatch.slang</code>, plus the
+<code>MU_NDC_TO_UV</code> mirror the shader README lists
+<strong>[verified]</strong>.</li>
+</ul>
+<p>Three legal places to flip Y; exactly one may be chosen or you get a
+double-flipped upside-down output and a bug hunt:</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Option</th>
+<th>Cost</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>negative <code>VkViewport.height</code></strong></td>
+<td>free</td>
+<td><code>VK_KHR_maintenance1</code>, <strong>core in 1.2</strong> → no
+extension, no ALU, no shader change. Keeps
+<code>mu_mat4_perspective_zo</code> identical to every other API.</td>
+</tr>
+<tr>
+<td>negate <code>r[5]</code> per call site</td>
+<td>free</td>
+<td>what the <code>mu_math</code> comment suggests; pushes the decision
+to every caller — violates “one place”</td>
+</tr>
+<tr>
+<td>flip in the shader</td>
+<td>~1 ALU per vertex</td>
+<td>only sane for a debug pass; diverges from the CPU-side
+<code>MU_NDC_TO_UV</code> mirror</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Adopted (was D8, resolved):</strong> the viewport owns the
+flip
+(<code>VkViewport{ .y = (float)height, .height = -(float)height }</code>,
+behind one <code>viewport_from_extent()</code>), which is also what
+<code>dispatch.slang</code>’s “negated-Y viewport helpers” already
+assume, and <code>mu_math</code> stays API-agnostic. This is D8 below —
+it looks cosmetic, and it is exactly the kind of thing that costs an
+afternoon if left implicit.</p>
+<p><strong>Adopted (was D4, resolved): reverse-Z</strong> — clear
+<code>0.0</code>, compare <code>GREATER</code>, so the far plane takes
+the float precision instead of the near plane.
+<code>mu_mat4_perspective_zo</code> stays as written; the layer applies
+the flip. Conventional Z remains a pipeline field, not a global
+rebuild.</p>
+<p>Depth is the other half of the same question:
+<code>nilo_toon.slang</code> takes a <code>bool reverse_z</code> and
+branches between <em>“Standard Vulkan [0..1] depth vs reverse-Z
+[1..0]”</em> <strong>[verified]</strong>, so D4 is not purely CPU-side —
+whichever way it goes, the shader’s <code>reverse_z</code> argument and
+the pipeline’s <code>depth_compare</code> must come from one constant,
+mirrored in one place (per this layer’s own contract, rule 9).</p>
+<h2 id="presentation-and-the-honest-constraint-1-row-10">8.
+Presentation, and the honest constraint (§1 row 10)</h2>
+<p>Swapchain-first, with the swapchain as <strong>a first-class target
+kind</strong>: <code>target</code> wraps “N color views + optional
+depth”, and a swapchain target is one whose views come from
+<code>vkGetSwapchainImagesKHR</code> and whose <code>frame_begin</code>
+includes acquire and <code>present</code> includes present. Every pass
+in §4.2 takes a <code>target</code>, so offscreen and on-screen passes
+are identical.</p>
+<p><strong>Caller surface callback (D2, H18/H25):</strong> the layer
+still has <strong>no platform/window code</strong> and no
+<code>win.h</code>/Xlib helper, but there is also no public
+<code>surface</code> handle.
+<code>ctx_desc.create_surface(ctx*, surface_user, &amp;out_surface)</code>
+is invoked once by <code>ctx_init</code> <strong>after creating the
+instance and before selecting the present queue and physical
+device</strong>; a false return or null handle fails init. The resulting
+caller-owned <code>VkSurfaceKHR</code> is stored in
+<code>ctx.instance.surface</code>; the caller destroys it after
+<code>ctx_shutdown</code>. A null callback means headless (no present
+queue, no swapchain target). Surface extension names
+(<code>glfwGetRequiredInstanceExtensions</code>) go into
+<code>ctx_desc</code> so the instance enables
+<code>VK_KHR_surface</code> + platform extensions. Rejected: a public
+<code>surface</code> registry/handle (extra type/ownership and
+multi-surface ambiguity), two-phase
+<code>ctx_init_device(ctx, surface)</code> (extra state machine),
+assuming the graphics family presents (fails on separate-present
+devices), and creating the surface before the instance exists.</p>
+<p><strong>Swapchain lifecycle (D40, H19/H20).</strong>
+<code>ctx.swapchain</code> embeds the primary swapchain state;
+<code>swapchain_target_create</code> fills it and registers the target.
+<code>target_reattach(t, 0, 0)</code> on a swapchain target keeps the
+old target/resources untouched, marks
+<code>cold.suspended = true</code>, and returns
+<code>STATUS_NOT_READY</code>; <code>frame_begin</code> short-circuits
+<code>STATUS_NOT_READY</code> while suspended without
+acquiring/reserving timeline state. A positive extent requeries surface
+caps, validates/clamps against min/max/current extent, creates the new
+swapchain with <code>oldSwapchain = old</code>, then retires the old;
+offscreen zero extent is <code>STATUS_BAD_PARAM</code>. Initial
+<code>swapchain_target_create</code> requires a usable extent
+(0x0/sentinel-with-no-request =&gt; <code>false</code>, logged). Acquire
+<code>SUBOPTIMAL</code> finishes this frame then sets
+<code>needs_recreate</code>; <code>OUT_OF_DATE</code> does not
+acquire/submit/present and returns <code>STATUS_OUT_OF_DATE</code>;
+<code>TIMEOUT</code>/<code>NOT_READY</code> skip;
+<code>SURFACE_LOST</code> and <code>DEVICE_LOST</code> map to statuses
+(device lost poisons ctx). Present maps similarly. Present completion
+uses <code>VK_EXT_swapchain_maintenance1</code> present fences when the
+layer requested/selected it, otherwise <code>vkDeviceWaitIdle</code>
+before destroying a retired swapchain; the frame fence/timeline is never
+treated as proof present finished. Rejected: mandatory maintenance1,
+returning <code>OUT_OF_DATE</code> for minimize (recreate loop),
+<code>BAD_PARAM</code> for minimize, creating 0x0 swapchains, destroying
+the old swapchain before the replacement succeeds, or keeping the old
+indefinitely without a present completion signal.</p>
+<p><strong>Demo:</strong> <code>demo_triangle</code> uses
+<strong>vendored GLFW source</strong>
+(<code>mu_vk/third_party/glfw/</code>) outside the layer, sets
+<code>GLFW_NO_API</code>, passes required instance extensions to
+<code>ctx_init</code>, creates the window surface with
+<code>glfwCreateWindowSurface(c.instance.instance, ...)</code>, then
+draws the triangle via the layer. It is compile-verified in this sandbox
+and run-verified on a machine with a display/GPU.</p>
+<p><strong>What is verified here [verified]:</strong> - No GPU:
+<code>/dev/dri</code> does not exist; <code>nvidia-smi</code> absent. -
+lavapipe works:
+<code>llvmpipe (LLVM 19.1.7, 256 bits) api=1.4.305</code>,
+<code>deviceType=4</code>. 24 instance extensions. Boot → offscreen
+render → readback is runnable; a presented window is not. - X11 headers
++ <code>xcb</code> exist; Wayland headers do not; GLFW is not installed
+(hence vendored source for the demo). - Validation layer
+<code>VK_LAYER_KHRONOS_validation</code> is not installed here;
+validation gating runs on the user machine, sandbox uses lavapipe +
+assertions. - <strong>[unchecked]</strong> whether lavapipe accepts a
+<code>VK_KHR_swapchain</code> surface without a display; expected not,
+so window testing is compile-only here.</p>
+<hr />
+<h2 id="error-handling-and-validation-root-rule-4-applied">9. Error
+handling and validation (root rule 4, applied)</h2>
+<ul>
+<li><strong>Boot/one-time</strong>: physical-device selection filters
+candidates by required Vulkan 1.3 features, extensions,
+descriptor-indexing subfeatures and descriptor limits/set-layout support
+<strong>before</strong> accepting a device; if none qualifies,
+<code>MU_PANIC</code> names every missing item (feature/extension/limit)
+and the failing <code>VkResult</code>/struct. Boot failures are panic
+(not recoverable).</li>
+<li><strong><code>Status</code></strong> (header §3.2):
+<code>STATUS_OK</code>, <code>STATUS_RING_FULL</code>,
+<code>STATUS_OUT_OF_DATE</code>, <code>STATUS_SUBOPTIMAL</code>,
+<code>STATUS_SLOT_FULL</code>, <code>STATUS_NOT_READY</code>,
+<code>STATUS_TIMEOUT</code>, <code>STATUS_SURFACE_LOST</code>,
+<code>STATUS_DEVICE_LOST</code>, <code>STATUS_BAD_PARAM</code>,
+<code>STATUS_BAD_STATE</code>, <code>STATUS_ERROR</code>.</li>
+<li><strong>Runtime recoverable</strong> (ring full,
+<code>OUT_OF_DATE</code>, slot exhaustion,
+<code>NOT_READY</code>/suspended, timeout): return <code>false</code> or
+the explicit <code>Status</code>. Never assert on driver noise or a
+normal minimize/surface event. Ring-full from transient push APIs is
+debug <code>MU_PANIC</code>, release <code>false</code> (D5); staging
+upload exhaustion returns <code>STATUS_RING_FULL</code>. Invalid app
+params are <code>STATUS_BAD_PARAM</code> (debug assert); invalid call
+order/handle is <code>STATUS_BAD_STATE</code> (debug assert).</li>
+<li><strong>Fatal runtime</strong>: <code>DEVICE_LOST</code> poisons
+<code>ctx</code>; subsequent status-returning calls except
+<code>ctx_shutdown</code>/<code>ctx_wait_idle</code> return
+<code>STATUS_DEVICE_LOST</code>, bool-returning calls return
+<code>false</code>, void calls are no-ops. <code>SURFACE_LOST</code> is
+returned to the caller to stop presenting and recreate the
+window/surface (shutdown + init in v1). Runtime builds do not panic on
+recoverable/fatal driver results.</li>
+<li><code>check(VkResult r, const char *what)</code> inline,
+<code>MU_COLD</code> on failure branch.</li>
+<li><strong>Feature verification</strong>: exact mapping in header §3.3;
+descriptor indexing is checked as <code>descriptorIndexing</code> plus
+its required subfeature booleans and layout/limit queries, not assumed
+from API version; EDS2/maintenance5/ maintenance1 map to extension
+feature structs. Rejected: select by API/device type then discover
+missing features at pipeline/draw time.</li>
+<li>Debug validation: enable <code>VK_LAYER_KHRONOS_validation</code> +
+<code>VK_EXT_debug_utils</code> messenger <strong>if the layer is
+present</strong>; if absent, log once and continue (D29). Messages route
+through <code>mu_log.h</code> default logger with a <code>mu_vk:</code>
+prefix. Release builds compile the messenger out entirely.</li>
+<li>Zero <code>VkResult</code> values cross into the app’s hot loop; app
+sees <code>bool</code>/<code>Status</code>.</li>
+<li><code>ctx_shutdown</code> is idempotent, checks wait-idle results,
+drains deferred retirement, and debug-asserts live-resource pools are
+empty (leak gate). Destroying an invalid/stale handle is debug assert +
+no-op in release.</li>
+</ul>
+<hr />
+<h2 id="root-agents.md-compliance-matrix">10. Root AGENTS.md compliance
+matrix</h2>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Root rule</th>
+<th>Concrete consequence in this design</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 layout for the loop</td>
+<td>flat arrays indexed by ID; pipeline recipes POD, read once</td>
+</tr>
+<tr>
+<td>2 IDs over pointers</td>
+<td><code>mu_handle_t</code> for every GPU object; pointer args
+call-scoped only</td>
+</tr>
+<tr>
+<td>3 existence over flags</td>
+<td>live resources in handle pools; per-slot bindless dirty tracking is
+bitsets+counts (O(1)); <code>mu_sparse_set</code> only for debug
+bound-slot validation</td>
+</tr>
+<tr>
+<td>4 contracts</td>
+<td>§9</td>
+</tr>
+<tr>
+<td>5 control flow</td>
+<td>no per-draw switch on resource kind; kind bits used at create
+only</td>
+</tr>
+<tr>
+<td>6 no pointer chasing</td>
+<td>bindless = integer index; CPU mirror index-addressed</td>
+</tr>
+<tr>
+<td>7 flat 16 B hot rows</td>
+<td>draw record packed ≤32 B as specified in header design</td>
+</tr>
+<tr>
+<td>8 optional facts = membership</td>
+<td>has-depth/has-blend at create; debug bound-slot membership via
+<code>mu_sparse_set</code>; dirty slot membership via bitset bit</td>
+</tr>
+<tr>
+<td>9 stream direction</td>
+<td>record buffers write-only <code>MU_RESTRICT</code>; readback staging
+read-only after submit</td>
+</tr>
+<tr>
+<td>10 honest restrict</td>
+<td>vertex/index ring writes and command recording never alias</td>
+</tr>
+<tr>
+<td>11 own memory</td>
+<td>§5.1 three domains; <code>mu_scratch</code> for upload
+temporaries</td>
+</tr>
+<tr>
+<td>12 measure claims</td>
+<td>§11 gates; no “faster” without a <code>mu_bench</code> number;
+update API calls and descriptor-write entries counted separately</td>
+</tr>
+<tr>
+<td>13 prefer mu</td>
+<td><code>mu_array</code>, <code>mu_span</code>,
+<code>mu_handle_pool</code>, <code>mu_bulk_storage</code>,
+<code>mu_id_pool</code>, <code>mu_frame_allocator</code>,
+<code>mu_scratch</code>, <code>mu_deferred_free</code> (breaking keyed
+redesign), <code>mu_sparse_set</code> (debug validation),
+<code>mu_bench</code>, <code>mu_log</code>, <code>mu_pcg</code>; no new
+container types</td>
+</tr>
+<tr>
+<td>14 never apply blindly</td>
+<td>bindless crossover measured; desktop bindless vs future mobile
+bindful kept as separate backends (shared core only); D15 sampler model
+benchmarked later on RX 9070 XT</td>
+</tr>
+<tr>
+<td>15 hot inline, cold outlined</td>
+<td><strong>updated per H12:</strong> public recording calls are
+ordinary cross-TU <code>extern "C"</code> calls (single-header + C++
+impl TU); <code>-flto</code> optional on bench/release;
+validation/leak/log paths <code>MU_COLD MU_NOINLINE</code>; §11 measures
+record cost</td>
+</tr>
+<tr>
+<td>16 named tunables</td>
+<td><code>MU_VK_MAX_*</code>, <code>MU_VK_MAX_PENDING_UPLOADS</code>,
+<code>MU_VK_PUSH_BYTES</code>, <code>MU_VK_RING_*_DEFAULT_BYTES</code>,
+<code>MU_VK_FRAMES_IN_FLIGHT</code>,
+<code>MU_VK_MAX_SWAPCHAIN_IMAGES</code>,
+<code>MU_VK_DELETE_QUEUE_CAPACITY</code>,
+<code>MU_VK_MAX_RETIRE_RECORDS</code></td>
+</tr>
+<tr>
+<td>17 create vs init</td>
+<td><code>buffer_create</code> allocates; <code>ctx_init</code>
+initialises caller stack storage;
+<code>ctx_shutdown</code>/<code>*_destroy</code> retire</td>
+</tr>
+<tr>
+<td>18 <code>num_</code></td>
+<td><code>num_colors</code>, <code>num_streams</code>,
+<code>num_attrs</code>, <code>num_live_resources</code></td>
+</tr>
+<tr>
+<td>19 param order</td>
+<td><code>f(ctx, object, params, options, out)</code>; outputs last</td>
+</tr>
+<tr>
+<td>20 struct vs out-ptr</td>
+<td>small POD results by value (<code>target_info</code>,
+<code>Status</code>); out-ptrs only create family, last</td>
+</tr>
+<tr>
+<td>21 <code>_bytes</code></td>
+<td><code>size_bytes</code>, <code>stride_bytes</code>,
+<code>offset_bytes</code>, ring <code>*_bytes</code></td>
+</tr>
+<tr>
+<td>§2 build</td>
+<td>correctness gate
+<code>-std=c99 -O2 -Wall -Wextra -Werror -fno-strict-aliasing</code>;
+perf gate <code>-std=c11 -O3 -DNDEBUG</code>; <code>mu_vk.h</code>
+declarations compile in C99/C11/C++14. VMA is C++: only in
+<code>MU_VK_IMPLEMENTATION</code> compiled by
+<code>mu_vk_impl.cpp</code>, never in declarations.</td>
+</tr>
+<tr>
+<td>§2 no globals in frame</td>
+<td>no <code>malloc</code>/<code>free</code> in frame-time path (domain
+table §5.1)</td>
+</tr>
+<tr>
+<td>API leakage</td>
+<td>layer-owned enums; <code>Vk*</code> only in public <code>ctx</code>
+handles and caller-owned <code>VkSurfaceKHR</code> (D20)</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="measurement-gates-this-is-how-no-overhead-gets-paid-for">11.
+Measurement gates (this is how “no overhead” gets paid for)</h2>
+<p>Using <code>mu_bench.h</code>, pinned with <code>taskset -c 0</code>,
+min + median/CV, measured GHz, non-zero inputs, cold vs warm:</p>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>Gate</th>
+<th>Metric</th>
+<th>Budget v1</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>record cost</td>
+<td>CPU µs per 1 000 <code>draw</code>s into a recorded CB</td>
+<td>≤ 25 µs</td>
+<td>layer’s own tax; driver time is the rest</td>
+</tr>
+<tr>
+<td>bind cost</td>
+<td>CPU ns per bindless texture bind</td>
+<td>≤ 5 ns</td>
+<td>proves bindless beats set-per-batch at high N</td>
+</tr>
+<tr>
+<td>bindless crossover</td>
+<td>N where bindless beats pool+set-per-batch</td>
+<td>measured, reported</td>
+<td>rule 14</td>
+</tr>
+<tr>
+<td>setup LOC</td>
+<td>lines to first visible triangle</td>
+<td>≤ 40</td>
+<td>enemy #1 as a number</td>
+</tr>
+<tr>
+<td>Vk names</td>
+<td><code>Vk*</code> types the app names in
+descriptors/passes/pipelines</td>
+<td>0 (+ caller <code>VkSurfaceKHR</code> at window boundary / callback
+output only)</td>
+<td>API leakage check; header design D20</td>
+</tr>
+<tr>
+<td>frame allocs</td>
+<td><code>vkAllocateMemory</code> + <code>malloc</code> count per
+frame</td>
+<td>0</td>
+<td>§5.1, debug counter</td>
+</tr>
+<tr>
+<td>descriptor flush calls</td>
+<td><code>vkUpdateDescriptorSets</code> calls per frame at 0 / 10 / 1000
+slot changes</td>
+<td>0 calls when nothing changed, else 1 call for dirty slot</td>
+<td>proves per-slot bitset batching; no call per entry/kind</td>
+</tr>
+<tr>
+<td>descriptor writes</td>
+<td>unique dirty <code>VkWriteDescriptorSet</code> entries per
+dirty-slot flush at 0 / 10 / 1000 slot changes</td>
+<td>equals unique dirty slots, never capacity</td>
+<td>batched call overhead is not write count; reported separately</td>
+</tr>
+<tr>
+<td>state changes</td>
+<td><code>vkCmd*</code> state-change calls per draw</td>
+<td>≤ 4 (dynamic uniform offset, vertex buffers, index buffer, push
+constants) + pipeline bind only on change; binds inside a pass
+counted</td>
+<td>actual “no overhead” claim; revised from old push-constants-only
+budget</td>
+</tr>
+<tr>
+<td>bindless RSS</td>
+<td>resident CPU mirror + bitsets + update scratch bytes at
+capacity</td>
+<td>reported, mirror ~200 KB + bitsets ~3 KiB + scratch;
+capacity-dependent</td>
+<td>keep validation/update cost visible</td>
+</tr>
+<tr>
+<td>pipeline create</td>
+<td>ms per <code>vkCreateGraphicsPipelines</code> via creation feedback
+(debug)</td>
+<td>reported at load</td>
+<td>D3 no cache</td>
+</tr>
+<tr>
+<td>boot RSS</td>
+<td>cold first-touch + RSS after boot</td>
+<td>reported</td>
+<td>both default and tiny-ring test configs</td>
+</tr>
+</tbody>
+</table>
+<p>llvmpipe is a CPU rasterizer: absolute frame times are meaningless
+for real GPUs; it validates CPU-side record cost and correctness only.
+GPU pass time is measured on the RX 9070 XT.</p>
+<hr />
+<h2 id="correctness-gates">12. Correctness gates</h2>
+<ul>
+<li><code>t_boot.c</code>: <code>ctx_init</code> on lavapipe, print
+device/features, verify default five required features, stored
+<code>feature_chain</code> (incl. optional extensions when available),
+clean shutdown; repeat shutdown to prove idempotence.</li>
+<li><code>t_feature_gate.c</code>: candidate filtering rejects devices
+missing a required feature/extension/subfeature or descriptor limit;
+failure names the missing item; optional maintenance1 absent falls back
+cleanly; no select-then-fail.</li>
+<li><code>t_offscreen.c</code>: offscreen clear + readback via transfer
++ map; assert pixel values with documented tolerance; golden PNG via
+<code>mu_vk/tools/png.c</code> (stored-deflate, no libpng).</li>
+<li><code>t_barrier_hazard.c</code>: explicit <code>cmd_barrier</code>
+Stage/Access transfer/sample or compute/storage hazard; layout mirror
+supplies <code>oldLayout</code>; asserts pixels and validation-clean
+transitions.</li>
+<li><code>t_upload.c</code>: <code>image_upload</code>
+region/mip/layer/row-pitch before and inside a frame; validates
+current-frame vs next-frame visibility, staging wrap, source memory
+reusable immediately after return, invalid bounds/usage
+(<code>BAD_PARAM</code>), and pending-upload capacity exhaustion
+(<code>RING_FULL</code>).</li>
+<li><code>t_bindless_flush.c</code>: 3 frames in flight;
+bind/unbind/rebind every frame; dirty slot flushes only its own
+<code>sets[slot]</code> after that slot’s wait; optional
+<code>bindless_flush</code> before first <code>pass_begin</code>; zero
+update calls on clean frame; one <code>vkUpdateDescriptorSets</code>
+call per dirty-slot flush carrying all dirty kinds; separate call vs
+write counters.</li>
+<li><code>t_leak.c</code>: churn 10k create/destroy cycles, assert zero
+leaks and invalidated stale handles rejected (debug assert; release
+no-op); exercises timeline-keyed retire queue + record pool.</li>
+<li><code>t_delete_queue.c</code>: growth at <code>frame_begin</code>,
+token stability across record reallocation, mid-frame overflow policy
+(debug panic / release wait+reap), dropped/aborted frame still signals
+reserved timeline value; per-slot waits on first and later frames (no
+underflow).</li>
+<li><code>t_frame_abort.c</code>: <code>frame_abort</code> after
+recording releases acquired semaphore, preserves valid layout/present
+for swapchain, signals timeline, reaps entries; offscreen skips present;
+invalid call order/status poisoning.</li>
+<li><code>t_swapchain_policy.c</code>: headless unit test of
+acquire/present mapping (<code>OUT_OF_DATE</code>,
+<code>SUBOPTIMAL</code>, <code>TIMEOUT</code>, <code>NOT_READY</code>,
+lost statuses), zero/ sentinel extent minimize -&gt;
+suspended/NOT_READY, positive reattach with oldSwapchain replacement,
+optional maintenance1 present-fence/fallback policy, offscreen zero
+extent <code>BAD_PARAM</code>.</li>
+<li><code>t_record_cost.c</code> / bench: §11 numbers, including
+state-change budget, descriptor calls/writes, ring record cost.</li>
+<li>Ring overrun test: tiny ring sizes via <code>ctx_desc</code> (e.g. 4
+KiB) exercise debug panic/release false.</li>
+<li>Odd ring-tail test: allocate near end, wrap around, verify slice
+offsets and alignment; tiny <code>ctx_desc</code> capacities for
+bindless/pending-upload growth.</li>
+<li>Validation layer clean on all tests where installed (not this
+sandbox); no validation errors for per-slot updates, barriers, suspended
+target.</li>
+<li><code>headers</code>: <code>mu_vk.h</code> C99/C11/C++14 standalone
+compile; no Vulkan link; runtime <code>dlopen</code> loader path.</li>
+</ul>
+<hr />
+<h2 id="findings-about-the-repo-this-design-depends-on">13. Findings
+about the repo this design depends on</h2>
+<ol type="1">
+<li><strong>[verified] <code>mu/shaders/</code> exists (35 Slang
+modules)</strong> and its README refers to <code>src/vk_v2.h</code> and
+<code>docs/vk-v2-skills-audit.md</code>, neither of which exists. Pass 2
+<strong>ignores <code>mu/shaders</code> entirely</strong>; the layer
+ships own minimal shaders in <code>mu_vk/shaders/</code>.</li>
+<li><strong>[verified] pass-1 repair artifacts are absent.</strong>
+<code>DESIGN.md</code> pass 1 claimed a completed shader repair with
+<code>SHADER_FIXES.md</code> and
+<code>mu/shaders/tests/mu_gate.slang</code>; neither file exists in this
+checkout. That work is not relied on and not redone. Recorded user
+dispositions if <code>mu/shaders</code> is revisited later: D12 leave
+<code>[ForceUnroll]</code> removed; D13 fix mortar mask behind a named
+<code>MU_MORTAR_PEAK</code> constant; D14 keep the duplicate disk
+bodies.</li>
+<li><strong>[verified] <code>mu_draw2d.h</code> commits to two-stream
+IDVS</strong> (<code>mu_pos2d</code> 8 B, <code>mu_attr2d</code> 12 B,
+16-bit indices, sizes static-asserted). The pipeline recipe supports two
+streams and <code>uint16</code> indices as a first-class case;
+<code>MU_VK_FEATURE_FULL_DRAW_INDEX32</code> stays opt-in, not
+required.</li>
+<li><strong>[verified] no Vulkan anywhere in the C tree</strong> —
+greenfield layer, not a refactor.</li>
+<li><strong>[verified] environment:</strong> <code>gcc</code>,
+<code>clang</code>, <code>make</code>, <code>cmake</code>, local
+<code>slangc</code> v2026.24.2 present; <code>libvulkan.so.1</code>
+present but no dev symlink; Vulkan headers, GLFW, validation layer not
+installed; X11/xcb headers present; lavapipe ICD works.</li>
+</ol>
+<hr />
+<h2 id="what-done-looks-like">14. What “done” looks like</h2>
+<p><strong>Gate now:</strong> <code>DESIGN.md</code> pass 4 +
+<code>mu_vk/HEADER_DESIGN.md</code> pass 4 reviewed and accepted before
+implementation starts; every decision records rejected alternatives and
+why (§15b, header §9). Commit per milestone (D33).</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Milestone</th>
+<th>Exit criterion (runnable/checkable)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M0</td>
+<td>docs + header design accepted; commit baseline</td>
+</tr>
+<tr>
+<td>M1</td>
+<td><code>mu_vk/</code> skeleton: vendored deps
+(Vulkan-Headers/volk/VMA), single-header + <code>mu_vk_impl.cpp</code>;
+<code>mu_lib</code> keyed <code>mu_deferred_free</code> redesign +
+tests; <code>check</code>, <code>headers</code> pass;
+<code>t_boot</code> prints lavapipe device and stored features;
+feature-gate candidate filtering</td>
+</tr>
+<tr>
+<td>M2</td>
+<td>offscreen clear + readback; <code>t_offscreen</code> asserts pixels;
+PNG written via <code>tools/png.c</code>; barrier arrays + layout
+mirror; <code>t_barrier_hazard</code></td>
+</tr>
+<tr>
+<td>M3</td>
+<td>callback surface/no surface handle, target/swapchain lifecycle,
+suspended minimize/reattach, maintenance1-or-fallback, status mappings;
+<code>t_swapchain_policy</code> headless; GLFW demo target compiles</td>
+</tr>
+<tr>
+<td>M4</td>
+<td>bindless root sets + per-slot dirty bitsets/batched updates +
+optional flush; dynamic UBO/vertex/index ring bindings; own
+<code>mu_vk/shaders</code> triangle from SPIR-V bytes; golden pixels;
+<code>t_bindless_flush</code>; <code>demo_triangle</code> renders where
+display exists</td>
+</tr>
+<tr>
+<td>M5</td>
+<td><code>gen_bindings</code> from SPIR-V + <code>bindings.h</code> for
+<code>mu_vk/shaders</code>; <code>bindings-check</code> green; N-draw
+list</td>
+</tr>
+<tr>
+<td>M6</td>
+<td><code>t_record_cost</code> reports §11 numbers (calls vs writes,
+state budget, frame allocs); timeline-keyed deferred destroy +
+retire-record pool + leak gate green; delete-queue growth/overflow,
+dropped-frame <code>frame_abort</code>, ring-overrun and odd-tail
+tests</td>
+</tr>
+<tr>
+<td>M7</td>
+<td><code>image_upload</code> region/mip/layer via staging ring;
+<code>t_upload</code>; resize path tested with real/window environment
+where available; <code>headers</code> gate mirrors
+<code>check_headers.sh</code>; final validation pass note</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="decision-ledger">15. Decision ledger</h2>
+<p><strong>All decisions are resolved (pass 3 architecture + pass 4
+audit/header).</strong> No open design items remain; implementation
+starts only after explicit acceptance of the pass-4 docs/header design.
+Rejected alternatives for every decision are in §15b and header
+§9/§9.1.</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Resolution</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>D1</td>
+<td>explicit <code>final_layout</code> per attachment; zero = target
+default; no auto-barrier</td>
+<td>§4.2</td>
+</tr>
+<tr>
+<td>D2</td>
+<td>caller owns window/surface; <code>ctx_desc.create_surface</code>
+callback after instance returns raw <code>VkSurfaceKHR</code>; no public
+surface handle; no platform code</td>
+<td>§8, header §6.3</td>
+</tr>
+<tr>
+<td>D3</td>
+<td>no PSO cache; app holds handles; debug assert create outside
+frame</td>
+<td>§4.3</td>
+</tr>
+<tr>
+<td>D4</td>
+<td>reverse-Z (clear 0.0, compare GREATER)</td>
+<td>§7b</td>
+</tr>
+<tr>
+<td>D5</td>
+<td>ring overrun: debug <code>MU_PANIC</code>, release
+<code>false</code>/degrade</td>
+<td>§5.1</td>
+</tr>
+<tr>
+<td>D6</td>
+<td><code>BGRA8_SRGB</code> swapchain, LDR present</td>
+<td>§8</td>
+</tr>
+<tr>
+<td>D7</td>
+<td><code>mu_vk/</code> single-header <code>mu_vk.h</code> +
+<code>mu_vk_impl.cpp</code>; Makefile primary, CMake later;
+<code>mu.h</code> never pulls Vulkan</td>
+<td>§2</td>
+</tr>
+<tr>
+<td>D8</td>
+<td>Y flip owned by viewport (negative height)</td>
+<td>§7b</td>
+</tr>
+<tr>
+<td>D9</td>
+<td>per-usage transient rings: uniform / vertex / staging</td>
+<td>§5.1</td>
+</tr>
+<tr>
+<td>D10</td>
+<td>scoped constants+layouts mirror from SPIR-V; applies to
+<code>mu_vk/shaders</code>; generated <code>bindings.h</code>,
+diff-checked</td>
+<td>§6b</td>
+</tr>
+<tr>
+<td>D11</td>
+<td>mailbox present with FIFO fallback; frames-in-flight 3</td>
+<td>§5.2, §7</td>
+</tr>
+<tr>
+<td>D12</td>
+<td><code>[ForceUnroll]</code> left removed (mu/shaders out of
+scope)</td>
+<td>§13</td>
+</tr>
+<tr>
+<td>D13</td>
+<td>mortar mask fix behind named <code>MU_MORTAR_PEAK</code> constant
+(out of scope now)</td>
+<td>§13</td>
+</tr>
+<tr>
+<td>D14</td>
+<td>keep duplicate disk bodies (out of scope now)</td>
+<td>§13</td>
+</tr>
+<tr>
+<td>D15</td>
+<td>decoupled image + sampler slots; benchmark <code>fs_pbr</code> both
+ways later on RX 9070 XT</td>
+<td>§6</td>
+</tr>
+<tr>
+<td>D16</td>
+<td>reflect compiled SPIR-V</td>
+<td>§6b</td>
+</tr>
+<tr>
+<td>D17</td>
+<td>delete <code>spec_consts</code>; keep mirror in
+<code>bindings.h</code></td>
+<td>§4.3</td>
+</tr>
+<tr>
+<td>D18</td>
+<td>vendor volk + Vulkan-Headers + VMA; runtime dlopen, no loader
+link</td>
+<td>§2</td>
+</tr>
+<tr>
+<td>D19</td>
+<td>single transparent stack <code>ctx</code>;
+<code>ctx_init</code>/<code>ctx_shutdown</code>; no public
+<code>device</code>, no hidden accessors</td>
+<td>header §5</td>
+</tr>
+<tr>
+<td>D20</td>
+<td>layer-owned enums using <code>VK_*</code> values; <code>Vk*</code>
+only in <code>ctx</code> handles + caller surface</td>
+<td>header §3</td>
+</tr>
+<tr>
+<td>D21</td>
+<td>layer location <code>mu_vk/</code></td>
+<td>§2</td>
+</tr>
+<tr>
+<td>D22</td>
+<td>single-header implementation compiled as C++ TU; cross-TU calls +
+optional LTO</td>
+<td>header §1</td>
+</tr>
+<tr>
+<td>D23</td>
+<td>dev toolkit/demo: GLFW vendored for demo</td>
+<td>§8</td>
+</tr>
+<tr>
+<td>D24</td>
+<td>device pick: discrete preferred, any Vulkan 1.3 fallback
+incl. lavapipe</td>
+<td>§4.1</td>
+</tr>
+<tr>
+<td>D25</td>
+<td>default features: 5 required bits; rest opt-in</td>
+<td>§4.1</td>
+</tr>
+<tr>
+<td>D26</td>
+<td>validation: enable if present, else log and continue</td>
+<td>§9</td>
+</tr>
+<tr>
+<td>D27</td>
+<td>ring sizing: compile-time defaults (256 KiB / 12 MiB / 24 MiB
+totals) + <code>ctx_desc</code> overrides</td>
+<td>§5.1</td>
+</tr>
+<tr>
+<td>D28</td>
+<td>bindless capacities: overridable; defaults 4096 / 4096 / 16</td>
+<td>§6</td>
+</tr>
+<tr>
+<td>D29</td>
+<td>queue model: graphics+compute + present (after surface callback);
+dedicated transfer family if present, reserved for future explicit
+transfers</td>
+<td>§7, header §5</td>
+</tr>
+<tr>
+<td>D30</td>
+<td>tests: plain C + <code>tools/png.c</code>; write golden PNG</td>
+<td>§12</td>
+</tr>
+<tr>
+<td>D31</td>
+<td>shaders: own minimal in <code>mu_vk/shaders</code>; ignore
+<code>external/mu_lib/mu/shaders</code></td>
+<td>§2, §13</td>
+</tr>
+<tr>
+<td>D32</td>
+<td>logging: <code>mu_log.h</code> logger, layer prefix/verbose off</td>
+<td>§9</td>
+</tr>
+<tr>
+<td>D33</td>
+<td>git: commit per milestone</td>
+<td>§14</td>
+</tr>
+<tr>
+<td>D34</td>
+<td>deferred destruction: timeline-keyed <code>mu_deferred_free</code>
+(breaking keyed redesign; <code>push_after</code> for CPU use),
+preallocated retire-record pool + token index (stable across
+reallocation), grow at <code>frame_begin</code>, per-slot timeline
+waits, <code>frame_abort</code> signals reserved value, debug panic /
+release wait+reap mid-frame</td>
+<td>§5.2, header §5.2</td>
+</tr>
+<tr>
+<td>D35</td>
+<td><code>ctx</code> layout: nested snake_case state structs, strict 64B
+hot/cold alignment + static asserts, embedded primary swapchain + target
+handle</td>
+<td>header §5.1</td>
+</tr>
+<tr>
+<td>D36</td>
+<td>feature chain stored
+(<code>core/v11/v12/v13/maintenance5/eds2</code>); 5 required defaults;
+maintenance5/EDS2/BDA/full_draw_index32 opt-in; no pipeline
+cache/imageless FB</td>
+<td>§4.1, header §3.3</td>
+</tr>
+<tr>
+<td>D37</td>
+<td>defaults: max 8 swapchain images; 1024 delete entries / 1024 retire
+records (overridable in <code>ctx_desc</code>)</td>
+<td>header §2, §5</td>
+</tr>
+<tr>
+<td>D38</td>
+<td>descriptor update: per-slot dirty bitsets+counts; flush only
+<code>sets[slot]</code> after its wait; boot scratch; one batched
+<code>vkUpdateDescriptorSets</code> per dirty slot; optional
+<code>bindless_flush</code> before first <code>pass_begin</code>; no
+<code>UPDATE_AFTER_BIND</code></td>
+<td>§6, header §6.4</td>
+</tr>
+<tr>
+<td>D39</td>
+<td>surface/init: single <code>ctx_desc.create_surface</code> callback
+after instance, before present queue/device selection; null = headless;
+caller destroys <code>VkSurfaceKHR</code> after shutdown; no
+<code>surface</code> handle</td>
+<td>§8, header §5/§6.3</td>
+</tr>
+<tr>
+<td>D40</td>
+<td>swapchain lifecycle: optional
+<code>VK_EXT_swapchain_maintenance1</code> present fences, else
+<code>vkDeviceWaitIdle</code>; <code>oldSwapchain</code> replacement;
+zero extent suspends target (<code>NOT_READY</code>); acquire/present
+status mapping</td>
+<td>§8, header §6.3</td>
+</tr>
+<tr>
+<td>D41</td>
+<td>barriers: compact
+<code>image_barrier</code>/<code>buffer_barrier</code> arrays + layer
+Stage/Access flags; layer mirrors current image layout for
+<code>oldLayout</code>; one <code>vkCmdPipelineBarrier2</code> per array
+call</td>
+<td>§4.2, header §6.2</td>
+</tr>
+<tr>
+<td>D42</td>
+<td>upload: <code>image_upload</code>
+region/mip/layer/offset/extent/pitch descriptor; copy to staging ring
+immediately; record transfer+barrier in current frame or next
+<code>frame_begin</code>; pending uploads capacity</td>
+<td>§5.4, header §6.1</td>
+</tr>
+<tr>
+<td>D43</td>
+<td>uniforms/geometry: dynamic uniform ring offset + vertex/index ring
+binds in <code>cmd_draw</code>; per-draw state budget counts all (≤4 +
+pipeline bind on change)</td>
+<td>§7, header §6.7</td>
+</tr>
+<tr>
+<td>D44</td>
+<td>statuses/features/lifecycle: full Status set
+incl. NOT_READY/TIMEOUT/SURFACE_LOST/DEVICE_LOST/BAD_PARAM/BAD_STATE;
+feature/extension/subfeature/limit filtering at boot with named panic;
+device-lost poison; <code>frame_abort</code>; per-slot waits; token
+indexes; idempotent shutdown</td>
+<td>§9, header §3.3/§6.7</td>
+</tr>
+<tr>
+<td>D45</td>
+<td>bindless desktop vs future mobile bindful: separate backends sharing
+core concepts/skeleton, not root bindless layout in shared APIs</td>
+<td>§15b, header §9.1, <code>docs/bindless-vs-bindful.html</code></td>
+</tr>
+<tr>
+<td>H1–H16</td>
+<td>header design deviations / pass-2–3 revisions (rejected alternatives
+in header §9)</td>
+<td><code>mu_vk/HEADER_DESIGN.md</code> §9</td>
+</tr>
+<tr>
+<td>H17–H26</td>
+<td>pass-4 header decisions with rejected alternatives</td>
+<td><code>mu_vk/HEADER_DESIGN.md</code> §9.1</td>
+</tr>
+</tbody>
+</table>
+<h3 id="b.-rejected-alternatives-and-why-all-decisions">15b. Rejected
+alternatives and why (all decisions)</h3>
+<p>Every architectural decision in §15 and header §9 records what was
+not chosen and the reason. Interface-level pass-4 alternatives are
+repeated from <code>HEADER_DESIGN.md</code> §9.1 in condensed form.</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Decision(s)</th>
+<th>Rejected alternatives and why rejected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>D1</td>
+<td>Auto-inserted barriers / render-pass implicit transitions: hidden
+GPU work and driver guesses; require app <code>final_layout</code>
+explicit. Default layout as <code>UNDEFINED</code> for every pass: would
+silently discard contents where preservation is needed; zero means
+documented target default only.</td>
+</tr>
+<tr>
+<td>D2</td>
+<td>Layer-owned platform/window creation: violates no-platform-code and
+duplicates GLFW/Wayland/X11; caller-supplied surface after device
+creation: layer cannot select a present-capable queue family/device
+before device creation; requiring a window: prevents headless
+contexts.</td>
+</tr>
+<tr>
+<td>D3</td>
+<td>Built-in pipeline cache: unbounded load-time file/cache ownership
+and stale cache invalidation; app handles pipelines. Spec-constant
+placeholder: second source of truth vs generated reflections.</td>
+</tr>
+<tr>
+<td>D4 / D8</td>
+<td>Right-handed positive-depth near=0 convention: reversed-Z gives
+better depth precision with zero extra work; flipping Y in projection
+matrix loses one owner/needs shader convention; layer owns negative
+viewport height.</td>
+</tr>
+<tr>
+<td>D5</td>
+<td>Silent clamp/skip on ring exhaustion: hides dropped draws; debug
+panic catches authoring bugs, release returns failure so caller
+degrades. Blocking/allocating a new buffer on frame path:
+stalls/allocates.</td>
+</tr>
+<tr>
+<td>D6 / D11</td>
+<td>UNORM or HDR swapchain formats: presentation/display compositing not
+guaranteed and HDR policy undefined; mailbox request without FIFO
+fallback breaks FIFO-only surfaces; more/fewer frames in flight: 3 is
+pipeline-depth default, configurable only as named constant.</td>
+</tr>
+<tr>
+<td>D7</td>
+<td>Split public headers / header-only with Vulkan in every TU / linking
+loader: breaks single-header and no-Vulkan-leak goals; C++-only
+implementation keeps VMA/volk out of app compile.</td>
+</tr>
+<tr>
+<td>D9</td>
+<td>One shared transient arena for all usages: vertex/uniform/staging
+have different alignment and lifetime/write patterns; separate drops
+alignment waste.</td>
+</tr>
+<tr>
+<td>D10</td>
+<td>Hand-written binding mirrors: diverge from SPIR-V; generating from
+reflected SPIR-V keeps scoped constants/layouts single-source. Reflect
+only C++ runtime shader: generated header checked at build.</td>
+</tr>
+<tr>
+<td>D12 / D13 / D14 / D31</td>
+<td>Repairing/relying on <code>mu/shaders</code>: unmaintained
+duplicates and missing referenced files; own minimal
+<code>mu_vk/shaders</code> avoids coupling. Leaving
+<code>[ForceUnroll]</code> removed, mortar fix behind named constant,
+duplicate disk bodies kept: recorded for later <code>mu/shaders</code>,
+out of scope now.</td>
+</tr>
+<tr>
+<td>D15</td>
+<td>Coupled image+sampler slots: forces duplicate image descriptors per
+sampler and forecloses sampler sharing; decoupled wins and crossover is
+measured later. Bindful-only for desktop: rejected until measured;
+bindless path selected for desktop.</td>
+</tr>
+<tr>
+<td>D16</td>
+<td>Runtime shader reflection of raw compiled module each launch:
+compile-time/offline generation deterministic and no runtime
+parser.</td>
+</tr>
+<tr>
+<td>D17</td>
+<td>Public <code>spec_consts</code> field: duplicate constant sources
+and hardwired specialization constants; delete.</td>
+</tr>
+<tr>
+<td>D18</td>
+<td>Link <code>-lvulkan</code> / loader prototypes: tight coupling and
+link dependency; vendored volk + dlopen works with only
+<code>libvulkan.so.1</code>.</td>
+</tr>
+<tr>
+<td>D19</td>
+<td>Global/static renderer or hidden <code>device</code> accessor:
+multiple contexts/leak verifiability and root rule 2/ID transparency;
+single stack <code>ctx</code> with public fields and explicit
+init/shutdown.</td>
+</tr>
+<tr>
+<td>D20 / D25</td>
+<td>Raw <code>Vk*</code> enums/structs in app surface: breaks naming/API
+leakage gate; layer-owned enums map constants once. Tiny mandatory
+feature set vs huge required set: five defaults keep portability, opt-in
+bits for advanced paths.</td>
+</tr>
+<tr>
+<td>D21 / D22</td>
+<td>Put layer under <code>external/mu_lib</code>: modifies dependency
+tree and mixes layer with library; <code>mu_vk/</code> owns layer.
+Separate C + C++ source modules / compiled <code>.a</code>:
+single-header + one C++ TU simplifies integration; ordinary calls +
+optional LTO.</td>
+</tr>
+<tr>
+<td>D23</td>
+<td>System GLFW dependency: not installed in sandbox and version drift;
+vendored demo-only GLFW outside layer.</td>
+</tr>
+<tr>
+<td>D24</td>
+<td>First enumerated physical device or hard require discrete: picks
+lavapipe/weak or fails laptops; prefer discrete then any qualifying
+Vulkan 1.3 device.</td>
+</tr>
+<tr>
+<td>D26</td>
+<td>Require validation layer always: absent on many machines/sandbox;
+enable if present else log, release compiles out.</td>
+</tr>
+<tr>
+<td>D27</td>
+<td>Fixed ring sizes only or heap-allocate on need: cannot tune
+tiny/overrun tests and heap on frame path; compile defaults + runtime
+overrides.</td>
+</tr>
+<tr>
+<td>D28</td>
+<td>Fixed bindless capacities (no override): tests/small footprints and
+huge atlases need distinct sizes; defaults 4096/4096/16 with
+overrides.</td>
+</tr>
+<tr>
+<td>D29</td>
+<td>Only graphics+present queue: misses async compute/transfer future;
+dedicated transfer family only if present and reserved for future
+explicit transfer avoids mandatory cross-family handoffs now.</td>
+</tr>
+<tr>
+<td>D30</td>
+<td>libpng test dependency: extra external dependency; stored-deflate
+PNG writer is tiny C and deterministic.</td>
+</tr>
+<tr>
+<td>D32</td>
+<td>Custom logging/printf: bypasses project logger/routing; use
+<code>mu_log.h</code> with prefix, verbose off.</td>
+</tr>
+<tr>
+<td>D33</td>
+<td>One large final commit: unreviewable history; commit per testable
+milestone.</td>
+</tr>
+<tr>
+<td>D34</td>
+<td>Old frame-bucket <code>mu_deferred_free</code> (4 buckets):
+depth/lifetime not tied to actual timeline and cannot serve arbitrary
+retire values; keyed FIFO ring supports CPU <code>push_after</code> and
+GPU timeline values. Raw handle pointer as payload: handle slot reused
+immediately and record array moves on growth; use record token index.
+Freeing immediately / stalling on destroy: use-after-free or frame
+stall. <code>frame - N</code> arithmetic: underflows early frames;
+per-slot waits. Panicking on runtime lost in release: app cannot report;
+poison + status.</td>
+</tr>
+<tr>
+<td>D35</td>
+<td>Flat giant <code>ctx</code> fields/split separate swapchain object:
+flat struct bloats hot cache lines; nested hot/cold structs keep 64B
+domains and embedded primary swapchain accessible via target
+handle.</td>
+</tr>
+<tr>
+<td>D36</td>
+<td>Assume API 1.3 enables features/extensions: descriptor indexing
+subfeatures/limits and extension feature structs are opt-in; verify
+candidate before select and store chain. Pipeline cache / imageless
+framebuffer: unnecessary for dynamic rendering/no cache.</td>
+</tr>
+<tr>
+<td>D37</td>
+<td>Heap-sized default delete queue/swapchain images or unlimited
+growth: fixed defaults bounded memory, overridable for tests; max 8
+swapchain images covers common swapchains with static hot arrays.</td>
+</tr>
+<tr>
+<td>D38</td>
+<td>Global or all-set flush at <code>frame_begin</code>: races frames
+still reading other sets; per-slot <code>mu_sparse_set</code>:
+scattered/larger than bitsets; change-log+cursors: duplicate
+writes/coalescing and lifetime across slots;
+<code>UPDATE_AFTER_BIND</code>: permits write but does not prevent
+concurrent GPU read race and adds slow driver path; one update call per
+entry/kind: host-call overhead; no <code>bindless_flush</code>:
+impossible same-frame visibility safely, so explicit opt-in before first
+pass.</td>
+</tr>
+<tr>
+<td>D39</td>
+<td>Public <code>surface</code> handle / <code>surface_create</code> /
+<code>swapchain_desc.surface</code>: extra registry/type and
+multi-surface ambiguity; two-phase device init: state machine; assume
+graphics family presents: fails separate present family; pre-instance
+surface creation: invalid.</td>
+</tr>
+<tr>
+<td>D40</td>
+<td>Return <code>OUT_OF_DATE</code> or <code>BAD_PARAM</code> for
+minimize: recreate loop or blames normal event; create 0x0 swapchain:
+invalid; destroy old before replacement succeeds: loses target on
+failure; mandatory maintenance1: missing extension breaks boot; frame
+fence as present completion: false WSI lifecycle; retain old forever
+without present-fence policy: leaks/stale resources.</td>
+</tr>
+<tr>
+<td>D41</td>
+<td>Old <code>cmd_barrier_image/buffer</code> full-flush helpers: no
+producer/consumer masks and overly conservative; one helper per barrier:
+API chatter; caller-supplied <code>oldLayout</code>: burdens
+app/tracking errors; always <code>oldLayout=UNDEFINED</code>: discards
+contents; expose <code>Vk*</code> barrier structs: API leakage; layer
+tracks per-image layout to supply old layout safely.</td>
+</tr>
+<tr>
+<td>D42</td>
+<td>Old full-image mip0/layer0-only upload: insufficient for
+mips/layers/regions; mip-chain batch now: extra bookkeeping/API; defer
+source copy until frame: caller must retain source and potentially race;
+uploads inside frame only: awkward asset path; immediate one-shot
+transfer submit+wait: frame stall; dedicated transfer queue: extra
+CB/submission/ownership handoff; not validating
+<code>TRANSFER_DST</code> format: later validation error.</td>
+</tr>
+<tr>
+<td>D43</td>
+<td>Bindless UBO slot table: enlarges descriptors/write path and still
+needs dynamic offset; push-constants-only: 128 B too small; one global
+uniform buffer written by CPU: per-frame slots/updates and cache
+hazards; hidden bind caching skipping offsets: correctness
+violations.</td>
+</tr>
+<tr>
+<td>D44</td>
+<td>Select by API/device type only then fail on missing feature: late
+failure/half-created device; assume descriptor indexing implies
+subfeatures/limits: false; missing layout support checks: pipeline
+failure later; panic on SURFACE_LOST/DEVICE_LOST: unrecoverable hard
+exit instead of report; unsigned frame subtraction: underflow; raw
+pointers as tokens: dangle after growth; panic stale handle in release:
+debug assert+no-op is diagnosable/safe; custom abort leaving
+semaphore/image/timeline unsignalled: deadlock/leak.</td>
+</tr>
+<tr>
+<td>D45</td>
+<td>One descriptor abstraction for desktop+mobile in v1: premature
+abstraction and no mobile target now; hard-code bindless root
+layout/feature requirements in core: blocks future bindful
+pool/multi-set design; claim bindless universally faster: driver/TBDR
+variance, rule 14; keep <code>UPDATE_AFTER_BIND</code>: no gain. Header
+H1–H16 rejected alternatives: see <code>mu_vk/HEADER_DESIGN.md</code>
+§9.</td>
+</tr>
+</tbody>
+</table>

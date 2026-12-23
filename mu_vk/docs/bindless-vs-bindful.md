@@ -232,8 +232,7 @@ Keep bindless assumptions out of the shared core:
 2. `MU_VK_FEATURE_DESCRIPTOR_INDEXING`, bindless capacities, placeholder
    textures, `image_bind` and typed `image_unbind`/`buffer_unbind`/
    `sampler_unbind` are bindless-backend details.
-3. `pipeline_create` layout differs: one root layout per domain vs multiple
-   set layouts per material/pass. Keep a backend hook for layout creation
+3. `pipeline_create` layout differs: one root layout shared by graphics/compute with `VK_SHADER_STAGE_ALL` push constants vs multiple set layouts per material/pass. Keep a backend hook for layout creation
    instead of hard-coding one bindless layout in the common pipeline code.
 4. Shared per-slot fence/timeline wait is the safe point for both: bindless
    updates its set there; bindful resets/reuses its pool there.

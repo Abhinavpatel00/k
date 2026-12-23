@@ -394,10 +394,11 @@ contract; that is a bindless hook. Bindful binds sets in
 placeholder textures, <code>image_bind</code> and typed
 <code>image_unbind</code>/<code>buffer_unbind</code>/
 <code>sampler_unbind</code> are bindless-backend details.</li>
-<li><code>pipeline_create</code> layout differs: one root layout per
-domain vs multiple set layouts per material/pass. Keep a backend hook
-for layout creation instead of hard-coding one bindless layout in the
-common pipeline code.</li>
+<li><code>pipeline_create</code> layout differs: one root layout shared
+by graphics/compute with <code>VK_SHADER_STAGE_ALL</code> push constants
+vs multiple set layouts per material/pass. Keep a backend hook for
+layout creation instead of hard-coding one bindless layout in the common
+pipeline code.</li>
 <li>Shared per-slot fence/timeline wait is the safe point for both:
 bindless updates its set there; bindful resets/reuses its pool
 there.</li>

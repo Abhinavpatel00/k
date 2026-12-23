@@ -346,7 +346,7 @@ from the API version alone):
 | `MU_VK_EXT_SWAPCHAIN_MAINTENANCE1` | `VK_EXT_swapchain_maintenance1` + `VkPhysicalDeviceSwapchainMaintenance1FeaturesEXT.swapchainMaintenance1` |
 
 Descriptor indexing also requires boot checks of per-stage/set descriptor
-limits and `vkGetDescriptorSetLayoutSupport` for the root layouts (e.g.
+limits and `vkGetDescriptorSetLayoutSupport` for the root layout (e.g.
 `maxPerStageDescriptorSampledImages`, `maxPerStageDescriptorSamplers`,
 `maxPerStageDescriptorStorageBuffers`, `maxDescriptorSetSampledImages` must fit
 the requested image/buffer/sampler slot arrays; use
@@ -467,9 +467,11 @@ const char *status_str(Status s);     /* static string; cold path */
   debug, no window). Sets up: instance, debug messenger if available/enabled,
   calls `create_surface` if non-null **after instance, before device** and
   stores the resulting `VkSurfaceKHR` in `ctx.instance.surface`, then selects
-  physical device, creates logical device/queues, VMA, two root pipeline
-  layouts, 3 root descriptor sets per root layout pre-filled with placeholders
-  (1x1 magenta/white checker image, zero buffer), transient rings, sync
+  physical device, creates logical device/queues, VMA, one descriptor-set
+  layout, one root pipeline layout (shared by graphics/compute; push-constant
+  range `VK_SHADER_STAGE_ALL`), 3 root descriptor sets (one per frame slot)
+  pre-filled with placeholders (1x1 magenta/white checker image, zero
+  buffer), transient rings, sync
   objects, command buffers, delete queue and retire-record pool, and preallocated
   bindless update/upload scratch.
 - Physical device selection filters candidates by Vulkan 1.3 + every requested
@@ -588,7 +590,7 @@ typedef struct bindless_state {
     VkDescriptorSetLayout set_layout;
     VkDescriptorPool pool;
     VkDescriptorSet sets[MU_VK_FRAMES_IN_FLIGHT]; /* 3 sets; updated only when own slot free */
-    VkPipelineLayout graphics_layout, compute_layout;
+    VkPipelineLayout root_layout;
     mu_id_pool image_ids, buffer_ids, sampler_ids;
     /* per-frame-slot dirty bitsets + dirty counts, one per kind; 4096 slots = 64 u64 words */
     uint64_t *dirty_image_bits[MU_VK_FRAMES_IN_FLIGHT];
@@ -1049,9 +1051,18 @@ bool pipeline_matches_pass(const pipeline *p, const pass_desc *pass); /* debug c
   `vertex_attr` with location/binding/format/offset (`_bytes` suffix for offset)
   instead of `VkVertexInputAttributeDescription`; this keeps `Vk*` out of the
   app-facing API and is converted at create.
-- One global root layout per pipeline domain (graphics/compute); the recipe has
-  no layout field. The root layout includes the decoupled bindless arrays and
-  the dynamic uniform-buffer binding used by the transient uniform ring.
+- One global root pipeline layout shared by graphics and compute pipelines; the
+  recipe has no layout field. It uses the one descriptor-set layout, binds the
+  same 3 per-frame-slot sets, includes the decoupled bindless arrays and the
+  dynamic uniform-buffer binding used by the transient uniform ring, and has a
+  push-constant range with `stageFlags = VK_SHADER_STAGE_ALL`. `cmd_push_constants`
+  records `vkCmdPushConstants(root_layout, VK_SHADER_STAGE_ALL, ...)`; this
+  satisfies the rule that `VkPushConstantsInfo.stageFlags` include every stage
+  in an overlapping range. Vulkan permits ranges/stages unused by a particular
+  graphics or compute pipeline, so separate layouts are unnecessary. Rejected:
+  two domain layouts (extra boot handle/current-layout tracking for no frame
+  gain); moving compute push constants to UBO/SSBO; raw stage flags in the
+  public API; any unmeasured "one layout is faster" claim.
 - Creation is load-time only: debug asserts no frame is currently recording
   (`ctx.hot.active_cmd == NULL`); debug attaches
   `VK_EXT_pipeline_creation_feedback` and logs measured creation ms.
@@ -1252,6 +1263,7 @@ void cmd_dispatch(cmd *cmd, uint32_t group_x, uint32_t group_y, uint32_t group_z
 | H24 | Explicit feature/extension mapping + subfeature and descriptor-limit validation before device selection; skip candidates missing any; `MU_PANIC` names each missing item; optional maintenance1 fallback; statuses add `NOT_READY/TIMEOUT/SURFACE_LOST/DEVICE_LOST/BAD_PARAM/BAD_STATE`; device-lost poisons ctx; `frame_abort`; per-slot timeline waits; pointer-free token indexes; shutdown idempotent | Select by API/device type only then fail later (bad boot diagnostics, half-created device); assume Vulkan 1.3 implies descriptor indexing defaults/limits (subfeatures are opt-in booleans); omit descriptor set layout support/property checks (array limits can fail at pipeline/layout use); panic on runtime `SURFACE_LOST/DEVICE_LOST` (unrecoverable app report vs return); unsigned frame subtraction (first-frame underflow); raw pointers as queue tokens (reallocation dangle); panic on stale handle in release (hard to diagnose; debug assert + no-op safer); custom abort path that leaves acquire semaphore/image/timeline unsignalled (deadlock/leak) |
 | H25 | No public surface handle; `VkSurfaceKHR` is callback output only, app owns; app-facing `Vk*` still limited to callback output/caller handles | `surface` registry type (extra API/ownership) and multi-surface ambiguity; raw `VkInstance` in callback signature (more Vk* app names; pass `const ctx*` so app reads instance through transparent `ctx`); layer-owned window creation (violates no-platform-code rule) |
 | H26 | Bindless stays desktop `mu_vk`; future mobile bindful is a separate backend reusing core frame/target/ring/barrier/deferred-destroy skeleton with per-slot descriptor pools and per-draw binds; do not bake root bindless layout into shared frame/pass APIs | One forced descriptor abstraction in v1 (premature abstraction/more API); baking bindless root layout/feature requirements into core (blocks mobile bindful reuse); pretending bindless is universally faster (mobile TBDR/driver variance, root rule 14); keeping `UPDATE_AFTER_BIND` (no gain, complexity) |
+| H27 | One root pipeline layout shared by graphics/compute, with push-constant range `stageFlags = VK_SHADER_STAGE_ALL`; `cmd_push_constants` uses it with `VK_SHADER_STAGE_ALL`; same 3 per-frame sets; no unmeasured performance claim | Two domain layouts (extra boot handle/current-layout tracking; Vulkan allows unused ranges/stages in a layout, so not required); union of explicit graphics/compute bits plus `VK_SHADER_STAGE_ALL` command flag complications vs a single `ALL` range; moving compute params to UBO/SSBO (extra descriptor traffic/ring offsets, loses push constants); exposing raw `VkShaderStageFlags` in public API; per-pipeline layouts (object churn); benchmark only if profiling later shows stage-mask tracking cost |
 
 
 ### 9.2 Earlier header decisions with rejected alternatives

@@ -53,7 +53,7 @@ adding no per-draw cost:
 | 4 | Baseline | **Vulkan 1.3 floor** | sync2 + dynamic rendering + descriptor indexing are **core**, no extension needed for the hot path |
 | 5 | Code home | **`mu_vk/`** at repo root, outside `mu_lib` | `mu/` gains no Vulkan dependency; §2 is single-header sections |
 | 6 | Memory | **vendor VMA (MPL-2.0)** | `vk_mem_alloc.h` only in the single implementation block (C++ TU) |
-| 7 | Bindings | **bindless, N root sets; per-slot dirty bitsets flushed only for current slot after its wait** (§6) | one root layout per domain, slot IDs from `mu_id_pool`; one batched update call per dirty slot; no `UPDATE_AFTER_BIND` |
+| 7 | Bindings | **bindless, N root sets; per-slot dirty bitsets flushed only for current slot after its wait** (§6) | one set layout, one root pipeline layout (graphics/compute share it; push-constant range `VK_SHADER_STAGE_ALL`) and 3 sets; slot IDs from `mu_id_pool`; one batched update call per dirty slot; no `UPDATE_AFTER_BIND` |
 | 8 | Threading | **single-threaded record first** | arenas sized per-lane so lanes can be added later without touching call sites |
 | 9 | Shaders | **SPIR-V agnostic; own minimal `mu_vk/shaders` only** | `external/mu_lib/mu/shaders` is ignored; §13 |
 | 10 | Presentation | **swapchain-first** | see §8 for the constraint this creates, and the mitigation |
@@ -283,7 +283,7 @@ at runtime: enable and verify `shaderSampledImageArrayNonUniformIndexing`,
 maintenance5 map to their extension feature structs. Query descriptor limits
 (`maxPerStageDescriptorSampledImages`, `...Samplers`,
 `...StorageBuffers`, `maxDescriptorSet...`) and `vkGetDescriptorSetLayoutSupport`
-for both root layouts at boot; skip candidates that fail and report the missing
+for the root layout at boot; skip candidates that fail and report the missing
 item by name. Complete struct, nested hot/cold state layout and signatures are
 in `mu_vk/HEADER_DESIGN.md` §5.
 
@@ -411,8 +411,9 @@ back / GREATER.
 Four further decisions, each removing setup rather than adding it:
 
 1. **No `layout` field.** With one bindless root set (§6) there is **one
-   `VkPipelineLayout` per pipeline domain (graphics/compute)**, created at boot. The
-   recipe cannot get the layout wrong, and the app never sees the word `layout`.
+   `VkPipelineLayout`**, shared by graphics and compute pipelines, created at
+   boot with push-constant range `stageFlags = VK_SHADER_STAGE_ALL`. The recipe
+   cannot get the layout wrong, and the app never sees the word `layout`.
 2. **`pipeline_desc` is zero-init-valid** (except `program`) for "opaque,
    reverse-Z, depth-write, no blend, no vertex input (fullscreen triangle),
    triangles, 1 sample". `depth_write_off` is used instead of `depth_write` so zero
@@ -1157,6 +1158,7 @@ in §15b and header §9/§9.1.
 | D43 | uniforms/geometry: dynamic uniform ring offset + vertex/index ring binds in `cmd_draw`; per-draw state budget counts all (≤4 + pipeline bind on change) | §7, header §6.7 |
 | D44 | statuses/features/lifecycle: full Status set incl. NOT_READY/TIMEOUT/SURFACE_LOST/DEVICE_LOST/BAD_PARAM/BAD_STATE; feature/extension/subfeature/limit filtering at boot with named panic; device-lost poison; `frame_abort`; per-slot waits; token indexes; idempotent shutdown | §9, header §3.3/§6.7 |
 | D45 | bindless desktop vs future mobile bindful: separate backends sharing core concepts/skeleton, not root bindless layout in shared APIs | §15b, header §9.1, `docs/bindless-vs-bindful.html` |
+| D46 | one root pipeline layout shared by graphics/compute; push-constant range `VK_SHADER_STAGE_ALL`; `vkCmdPushConstants` uses that layout and `VK_SHADER_STAGE_ALL`; same 3 per-frame sets | §15b, header §6.6/§6.7/§9.1 |
 | H1–H16 | header design deviations / pass-2–3 revisions (rejected alternatives in header §9) | `mu_vk/HEADER_DESIGN.md` §9 |
 | H17–H26 | pass-4 header decisions with rejected alternatives | `mu_vk/HEADER_DESIGN.md` §9.1 |
 
@@ -1206,3 +1208,4 @@ and the reason. Interface-level pass-4 alternatives are repeated from
 | D43 | Bindless UBO slot table: enlarges descriptors/write path and still needs dynamic offset; push-constants-only: 128 B too small; one global uniform buffer written by CPU: per-frame slots/updates and cache hazards; hidden bind caching skipping offsets: correctness violations. |
 | D44 | Select by API/device type only then fail on missing feature: late failure/half-created device; assume descriptor indexing implies subfeatures/limits: false; missing layout support checks: pipeline failure later; panic on SURFACE_LOST/DEVICE_LOST: unrecoverable hard exit instead of report; unsigned frame subtraction: underflow; raw pointers as tokens: dangle after growth; panic stale handle in release: debug assert+no-op is diagnosable/safe; custom abort leaving semaphore/image/timeline unsignalled: deadlock/leak. |
 | D45 | One descriptor abstraction for desktop+mobile in v1: premature abstraction and no mobile target now; hard-code bindless root layout/feature requirements in core: blocks future bindful pool/multi-set design; claim bindless universally faster: driver/TBDR variance, rule 14; keep `UPDATE_AFTER_BIND`: no gain. Header H1–H16 rejected alternatives: see `mu_vk/HEADER_DESIGN.md` §9. |
+| D46 | Two domain pipeline layouts (graphics vs compute): Vulkan allows a pipeline layout to include push-constant ranges/stages not used by a particular pipeline; `VK_SHADER_STAGE_ALL` is a valid stage mask and avoids invalidating the layout for one domain. Separate layouts add a second boot handle plus current-layout tracking on push commands without changing descriptor sets or the frame path. Moving compute push constants to UBO/SSBO just to avoid `ALL`: adds descriptor traffic/ring updates and drops cheap push constants. Raw `VkShaderStageFlags` in the public API: leaks Vulkan types and lets callers mismatch the range. Per-pipeline layouts: needless object churn. No "faster" claim is made either way; if profiling later shows driver stage-tracking cost, measure `vkCmdPushConstants` with ALL vs domain-specific layouts before adding split layouts. |
