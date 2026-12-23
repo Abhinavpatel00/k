@@ -1,0 +1,1028 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc 3.11" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Deferred destruction in mu_vk</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      white-space: pre-wrap;
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      border: none;
+      border-top: 1px solid #1a1a1a;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: 1.5em;}
+    div.column{flex: auto;}
+    @media screen {
+    div.columns{gap: min(4vw, 1.5em);}
+    div.column{overflow-x: auto;}
+    }
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    /* CSS for syntax highlighting */
+    html { -webkit-text-size-adjust: 100%; }
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Deferred destruction in mu_vk</h1>
+</header>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --muted:#57606a; --line:#d0d7de; --accent:#0969da; --ok:#1a7f37; --warn:#9a6700; --bad:#cf222e; --code:#f0f3f6; }
+  * { box-sizing: border-box; }
+  body { margin:0; max-width:none; padding:0 0 80px; background:var(--bg); color:var(--ink); font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif; }
+  main, body > h1, body > h2, body > h3, body > p, body > ul, body > ol, body > table, body > pre, body > blockquote, body > hr { max-width: 1040px; margin-left:auto; margin-right:auto; padding-left:24px; padding-right:24px; }
+  body > h1 { margin-top:36px; font-size:2rem; line-height:1.2; }
+  body > h2 { margin-top:44px; padding-bottom:8px; border-bottom:2px solid var(--line); font-size:1.45rem; }
+  body > h3 { margin-top:30px; font-size:1.12rem; }
+  body > p, body > ul, body > ol { padding-top:0; padding-bottom:0; }
+  pre { background:var(--code); border:1px solid var(--line); border-radius:10px; padding:18px 20px; overflow-x:auto; font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  code { background:var(--code); border-radius:4px; padding:1px 5px; font:0.9em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  pre code { background:none; padding:0; }
+  table { border-collapse:collapse; margin-top:12px; margin-bottom:18px; background:var(--card); border-radius:10px; overflow:hidden; display:table; width:calc(100% - 48px); }
+  th, td { border:1px solid var(--line); padding:9px 12px; vertical-align:top; text-align:left; }
+  th { background:#eef2f6; }
+  blockquote { border-left:4px solid var(--accent); background:#fff; margin-top:16px; margin-bottom:16px; padding-top:10px; padding-bottom:10px; border-radius:0 8px 8px 0; color:var(--muted); }
+  h1 + p, h2 + p { margin-top:10px; }
+  hr { border:0; border-top:1px solid var(--line); margin-top:28px; margin-bottom:28px; }
+</style>
+
+<h1 id="deferred-destruction-in-mu_vk">Deferred destruction in
+<code>mu_vk</code></h1>
+<p><strong>What we need, every option explained, and how payload
+lifetime works</strong></p>
+<p>Status: design discussion for the single-header <code>mu_vk</code>
+layer, 2026-12-23. This document does not change the implementation yet.
+It explains choices so the header design can be decided.</p>
+<hr />
+<h2 id="1-the-problem-in-one-sentence">1. The problem in one
+sentence</h2>
+<p><code>buffer_destroy()</code> must make the handle <strong>invalid
+immediately</strong>, while the actual <code>VkBuffer</code> /
+<code>VmaAllocation</code> must stay alive until the GPU submission that
+might still read it has completed.</p>
+<p>Two different lifetimes are involved:</p>
+<pre><code>   app handle (mu_handle_pool slot)             Vulkan / VMA object
+   ─────────────────────────────────             ────────────────────
+   valid  ─────► destroy() ─────► stale          valid ────────────────────────► reap()
+                                       ▲                                         ▲
+                              generation bumps                           timeline says
+                              right now; old handle                    the last submission
+                              fails validation                         using it is complete</code></pre>
+<p>If we free the Vulkan object at <code>destroy()</code> time, the GPU
+can read freed memory. If we keep the handle valid until the GPU is
+done, the app can accidentally use a destroyed handle. So the handle
+dies immediately and the Vulkan object moves to a <strong>retirement
+queue</strong>.</p>
+<p>The layer already uses one timeline semaphore. A frame reserves a
+timeline value at <code>frame_begin()</code> and the submission signals
+it. The natural retirement key is that 64-bit timeline value.</p>
+<p>Requirements for the retirement mechanism:</p>
+<ol type="1">
+<li><strong>Correct</strong>: never free before the last submission
+referencing the object has completed, even if the GPU lags several
+frames behind the CPU, or there are several submits per frame.</li>
+<li><strong>No frame-path allocation</strong>: no <code>malloc</code> /
+<code>vkAllocateMemory</code> while recording frames.</li>
+<li><strong>Bounded, predictable memory</strong>: fixed defaults with
+named constants; growth only at safe points.</li>
+<li><strong>Immediate handle invalidation</strong>: stale handles fail
+<code>valid()</code> right after destroy.</li>
+<li><strong>Reusable as a <code>mu</code> container</strong>: prefer the
+repo's <code>mu</code> library over a new private container.</li>
+<li><strong>Overflow policy</strong>: debug catches it; release has a
+defined recovery.</li>
+</ol>
+<p>The last point is where payload ownership becomes tricky: a queue
+entry cannot point to the handle slot, because the slot is reused right
+after <code>destroy()</code>.</p>
+<hr />
+<h2 id="2-the-clock-timeline-values-vs-frame-buckets">2. The clock:
+timeline values vs. frame buckets</h2>
+<h3
+id="21-timeline-keyed-retirement-what-the-previous-renderer-sketched">2.1
+Timeline-keyed retirement (what the previous renderer sketched)</h3>
+<pre><code>CPU                                                                  GPU timeline semaphore
+────────────────────────────────────────────────────────────────     ───────────────────────
+frame_begin(): reserve value 42                                      completed = 41
+  destroy(A) → push { retire_value = 42, payload = A }
+  destroy(B) → push { retire_value = 42, payload = B }
+frame_submit(): vkQueueSubmit ..., signal timeline = 42
+
+frame_end(): read completed_value (41)
+  reap entries with retire_value &lt;= 41      → none
+
+[GPU finishes submission 42, semaphore now 42]
+next tick(): completed_value = 42
+  reap entries with retire_value &lt;= 42      → destroy A, destroy B</code></pre>
+<p>Outside a frame, <code>destroy()</code> uses the last submitted value
+(for example 41, already complete or soon complete). During recording it
+uses the current frame's reserved value (42).</p>
+<pre><code> timeline:   ... ─── 40 ─── 41 ─── 42 ─── 43 ───►
+                          ▲      ▲      ▲
+                    completed    |      |
+                                 |      └─ entries pushed while recording frame 43
+                                 └──────── entries pushed during frame 42
+                                         (freed only after 42 completes)</code></pre>
+<p>Properties:</p>
+<ul>
+<li>Precise: one submission completing frees exactly its entries.</li>
+<li>Safe under arbitrary GPU lag: the key only passes
+<code>completed_value</code> when that submission really finished.</li>
+<li>Works with multiple submits per frame if each submit has a timeline
+value (the frame can also use one value for the whole frame, which is
+slightly more conservative but simpler).</li>
+<li>A dropped/aborted frame must still advance the timeline (signal the
+reserved value with an empty submit or an equivalent), or entries tagged
+to that value must be retagged. Otherwise they never reap.</li>
+<li>Destruction keys are non-decreasing in normal operation: frame 42
+entries (42), then outside-frame entries after submit (42), then frame
+43 entries (43). That makes a simple FIFO ring possible.</li>
+</ul>
+<h3 id="22-frame-bucket-retirement-mu_deferred_free-today">2.2
+Frame-bucket retirement (<code>mu_deferred_free</code> today)</h3>
+<pre><code> frames = 4, capacity = N
+
+ cursor
+   │
+   ▼
+ [ bucket 0 ][ bucket 1 ][ bucket 2 ][ bucket 3 ]
+     newest     ...          ...        oldest → freed on advance</code></pre>
+<p><code>push(ptr)</code> appends to the current bucket. Each
+<code>advance()</code> moves <code>cursor</code> and frees the bucket
+that becomes current, so an entry pushed on frame 0 is freed after four
+advances (frame 4 boundary).</p>
+<pre><code> frame:      0        1        2        3        4        5
+ push A      │        │        │        │        │        │
+ advance              │        │        │        │        │
+ free A                                         ▲
+                                         A freed here, regardless of
+                                         whether the GPU is actually done</code></pre>
+<ul>
+<li>Correct only if the CPU is guaranteed that the GPU is done with
+anything older than four frames (i.e. frame-slot reuse waits on a
+fence/timeline).</li>
+<li>Coarse: A is held for four frame advances even if the GPU is
+idle.</li>
+<li>A second submit, async compute, or a slow frame does not map cleanly
+to buckets.</li>
+<li>No per-submission key; timeline precision is lost.</li>
+</ul>
+<h3 id="23-what-the-timeline-semaphore-already-costs">2.3 What the
+timeline semaphore already costs</h3>
+<p>The layer already has one timeline semaphore for frame pacing and for
+reusing frame slots. Reading <code>completed_value</code> once per frame
+is one <code>vkGetSemaphoreCounterValue</code> call and one 64-bit
+compare per queue entry. No extra synchronization object is
+required.</p>
+<hr />
+<h2 id="3-what-mu_deferred_free-looks-like-today">3. What
+<code>mu_deferred_free</code> looks like today</h2>
+<p><code>external/mu_lib/mu/mu_deferred_free.h</code> is a header-only,
+~190-line container:</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">typedef</span> <span class="kw">struct</span> mu_deferred_free <span class="op">{</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span><span class="op">**</span>             buckets<span class="op">;</span>   <span class="co">/* frames * capacity pointers */</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span><span class="op">*</span>          counts<span class="op">;</span>    <span class="co">/* one count per frame */</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>           frames<span class="op">;</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>           capacity<span class="op">;</span>  <span class="co">/* per bucket */</span></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>           cursor<span class="op">;</span></span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>    mu_deferred_free_fn free_fn<span class="op">;</span></span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span><span class="op">*</span>              user<span class="op">;</span></span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a><span class="op">}</span> mu_deferred_free<span class="op">;</span></span></code></pre></div>
+<p>API: <code>init(frames, capacity, free_fn, user)</code>,
+<code>push(void*)</code>, <code>advance()</code>, <code>drain()</code>,
+<code>destroy()</code>, <code>pending()</code>.</p>
+<p>Limitations for our use:</p>
+<table>
+<thead>
+<tr>
+<th>Limitation</th>
+<th>Consequence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Clock is CPU frame count</td>
+<td>Cannot free by timeline completion value</td>
+</tr>
+<tr>
+<td><code>push</code> stores only <code>void*</code></td>
+<td>Needs an external payload-ownership scheme</td>
+</tr>
+<tr>
+<td>Capacity fixed at <code>init</code></td>
+<td>Full bucket returns <code>false</code> permanently; no
+grow/reserve</td>
+</tr>
+<tr>
+<td><code>frames × capacity</code> table</td>
+<td>A keyed timeline queue wants one circular array instead</td>
+</tr>
+<tr>
+<td><code>you can only push to current bucket</code></td>
+<td>No way to tag an entry with an arbitrary completion key</td>
+</tr>
+</tbody>
+</table>
+<p>Only <code>test.c</code> and docs use it in this repo (checked with
+grep), so a redesign touches few call sites inside
+<code>external/mu_lib</code>.</p>
+<hr />
+<h2 id="4-option-a--extend-mu_deferred_free-additively">4. Option A —
+extend <code>mu_deferred_free</code> additively</h2>
+<p>Keep the existing frame-bucket mode working; add a keyed mode to the
+same struct.</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">typedef</span> <span class="kw">struct</span> mu_deferred_free_entry <span class="op">{</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint64_t</span> retire_value<span class="op">;</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span><span class="op">*</span>    ptr<span class="op">;</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="op">}</span> mu_deferred_free_entry<span class="op">;</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="kw">typedef</span> <span class="kw">struct</span> mu_deferred_free <span class="op">{</span></span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>    <span class="co">/* existing fields (used in frame mode) */</span></span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span><span class="op">**</span>             buckets<span class="op">;</span></span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span><span class="op">*</span>          counts<span class="op">;</span></span>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>           frames<span class="op">;</span></span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>           capacity<span class="op">;</span></span>
+<span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>           cursor<span class="op">;</span></span>
+<span id="cb7-13"><a href="#cb7-13" aria-hidden="true" tabindex="-1"></a>    mu_deferred_free_fn free_fn<span class="op">;</span></span>
+<span id="cb7-14"><a href="#cb7-14" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span><span class="op">*</span>              user<span class="op">;</span></span>
+<span id="cb7-15"><a href="#cb7-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-16"><a href="#cb7-16" aria-hidden="true" tabindex="-1"></a>    <span class="co">/* new keyed-mode fields (inert in frame mode) */</span></span>
+<span id="cb7-17"><a href="#cb7-17" aria-hidden="true" tabindex="-1"></a>    mu_deferred_free_entry<span class="op">*</span> entries<span class="op">;</span></span>
+<span id="cb7-18"><a href="#cb7-18" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>                keyed_head<span class="op">;</span></span>
+<span id="cb7-19"><a href="#cb7-19" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>                keyed_tail<span class="op">;</span></span>
+<span id="cb7-20"><a href="#cb7-20" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>                keyed_count<span class="op">;</span></span>
+<span id="cb7-21"><a href="#cb7-21" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span>                keyed_capacity<span class="op">;</span></span>
+<span id="cb7-22"><a href="#cb7-22" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span>                    keyed_mode<span class="op">;</span></span>
+<span id="cb7-23"><a href="#cb7-23" aria-hidden="true" tabindex="-1"></a><span class="op">}</span> mu_deferred_free<span class="op">;</span></span>
+<span id="cb7-24"><a href="#cb7-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-25"><a href="#cb7-25" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span>     mu_deferred_free_init_keyed<span class="op">(</span>mu_deferred_free<span class="op">*</span> q<span class="op">,</span> <span class="dt">uint32_t</span> capacity<span class="op">,</span></span>
+<span id="cb7-26"><a href="#cb7-26" aria-hidden="true" tabindex="-1"></a>                                     mu_deferred_free_fn fn<span class="op">,</span> <span class="dt">void</span><span class="op">*</span> user<span class="op">);</span></span>
+<span id="cb7-27"><a href="#cb7-27" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span>     mu_deferred_free_push_keyed<span class="op">(</span>mu_deferred_free<span class="op">*</span> q<span class="op">,</span> <span class="dt">uint64_t</span> retire_value<span class="op">,</span> <span class="dt">void</span><span class="op">*</span> ptr<span class="op">);</span></span>
+<span id="cb7-28"><a href="#cb7-28" aria-hidden="true" tabindex="-1"></a><span class="dt">uint32_t</span> mu_deferred_free_reap<span class="op">(</span>mu_deferred_free<span class="op">*</span> q<span class="op">,</span> <span class="dt">uint64_t</span> completed_value<span class="op">);</span></span>
+<span id="cb7-29"><a href="#cb7-29" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span>     mu_deferred_free_reserve<span class="op">(</span>mu_deferred_free<span class="op">*</span> q<span class="op">,</span> <span class="dt">uint32_t</span> capacity<span class="op">);</span></span></code></pre></div>
+<p>Keyed-mode layout:</p>
+<pre><code> entries: [ {key,ptr} {key,ptr} {key,ptr} {key,ptr} {key,ptr} {key,ptr} ]
+                ▲                              ▲
+              head                           tail        (circular)
+              reaped prefix &lt;= completed_value
+
+ old frame-bucket mode stays as-is when initialized with mu_deferred_free_init()</code></pre>
+<ul>
+<li><code>push_keyed</code> requires non-decreasing keys (debug assert);
+O(1).</li>
+<li><code>reap(completed)</code> pops from head while
+<code>key &lt;= completed</code>, O(reaped), amortized O(1).</li>
+<li><code>reserve(new_capacity)</code> reallocates preserving entries.
+Call only at a safe point (frame boundary).</li>
+<li><code>drain()</code> and <code>destroy()</code> must work in both
+modes.</li>
+<li>Existing users keep calling <code>init/push/advance</code>; no
+call-site changes.</li>
+</ul>
+<p><strong>Pros</strong></p>
+<ul>
+<li>One container type; rule 13 ("prefer <code>mu</code>") satisfied
+without adding a second deferred-free type.</li>
+<li>Existing tests keep working unchanged.</li>
+<li>Keyed operations are simple; memory per entry is 16 bytes.</li>
+</ul>
+<p><strong>Cons</strong></p>
+<ul>
+<li>Struct becomes larger and dual-mode; every function must check or
+dispatch on mode.</li>
+<li>Frame-mode fields are dead weight in a timeline-only
+application.</li>
+<li><code>push_keyed</code> can't handle decreasing keys without a more
+complex structure (heap/sorted insert); our key discipline avoids that,
+but the API precondition must be documented and asserted.</li>
+<li>Still an ABI break for anything compiled against the old struct;
+header-only sources recompile.</li>
+<li>Editing <code>external/mu_lib</code> modifies a submodule
+dependency; its tests should gain keyed cases.</li>
+</ul>
+<hr />
+<h2 id="5-option-b--add-a-new-mu_retire_queue-container-in-mu_lib">5.
+Option B — add a new <code>mu_retire_queue</code> container in
+<code>mu_lib</code></h2>
+<p>Leave <code>mu_deferred_free</code> exactly as it is. Add a
+purpose-built keyed FIFO:</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">typedef</span> <span class="kw">struct</span> mu_retire_queue <span class="op">{</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">struct</span> <span class="op">{</span> <span class="dt">uint64_t</span> retire_value<span class="op">;</span> <span class="dt">void</span><span class="op">*</span> ptr<span class="op">;</span> <span class="op">}*</span> entries<span class="op">;</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span> head<span class="op">,</span> tail<span class="op">,</span> count<span class="op">,</span> capacity<span class="op">;</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>    mu_deferred_free_fn free_fn<span class="op">;</span>  <span class="co">/* or its own callback typedef */</span></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span><span class="op">*</span> user<span class="op">;</span></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="op">}</span> mu_retire_queue<span class="op">;</span></span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span>     mu_retire_queue_init<span class="op">(</span>mu_retire_queue<span class="op">*</span> q<span class="op">,</span> <span class="dt">uint32_t</span> capacity<span class="op">,</span></span>
+<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a>                              mu_deferred_free_fn fn<span class="op">,</span> <span class="dt">void</span><span class="op">*</span> user<span class="op">);</span></span>
+<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span>     mu_retire_queue_push<span class="op">(</span>mu_retire_queue<span class="op">*</span> q<span class="op">,</span> <span class="dt">uint64_t</span> retire_value<span class="op">,</span> <span class="dt">void</span><span class="op">*</span> ptr<span class="op">);</span></span>
+<span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a><span class="dt">uint32_t</span> mu_retire_queue_reap<span class="op">(</span>mu_retire_queue<span class="op">*</span> q<span class="op">,</span> <span class="dt">uint64_t</span> completed_value<span class="op">);</span></span>
+<span id="cb9-12"><a href="#cb9-12" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span>     mu_retire_queue_reserve<span class="op">(</span>mu_retire_queue<span class="op">*</span> q<span class="op">,</span> <span class="dt">uint32_t</span> capacity<span class="op">);</span></span>
+<span id="cb9-13"><a href="#cb9-13" aria-hidden="true" tabindex="-1"></a><span class="dt">uint32_t</span> mu_retire_queue_pending<span class="op">(</span><span class="dt">const</span> mu_retire_queue<span class="op">*</span> q<span class="op">);</span></span>
+<span id="cb9-14"><a href="#cb9-14" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span>     mu_retire_queue_drain<span class="op">(</span>mu_retire_queue<span class="op">*</span> q<span class="op">);</span></span>
+<span id="cb9-15"><a href="#cb9-15" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span>     mu_retire_queue_destroy<span class="op">(</span>mu_retire_queue<span class="op">*</span> q<span class="op">);</span></span></code></pre></div>
+<pre><code> mu_retire_queue (single-purpose, one mode)
+
+   entries ──► [ {key,ptr} {key,ptr} {key,ptr} {key,ptr} {key,ptr} ]
+                     ▲                         ▲
+                   head                      tail
+
+   mu_deferred_free (unchanged frame buckets) ──► existing users unaffected</code></pre>
+<p><strong>Pros</strong></p>
+<ul>
+<li>Cleanest struct and code; no dual-mode branches or dead fields;
+smallest per-push cost.</li>
+<li>Existing <code>mu_deferred_free</code> users and tests
+untouched.</li>
+<li>The name says exactly what it does.</li>
+</ul>
+<p><strong>Cons</strong></p>
+<ul>
+<li>Two similar delayed-free concepts in <code>mu_lib</code>.</li>
+<li>Layer's container list grows by one (but it is still a
+<code>mu</code> container, not a layer-invented one).</li>
+<li>Requires editing the <code>external/mu_lib</code> submodule and
+adding tests.</li>
+</ul>
+<hr />
+<h2 id="6-option-c--layer-local-queue-no-mu_lib-changes">6. Option C —
+layer-local queue (no <code>mu_lib</code> changes)</h2>
+<p>Implement a small timeline ring inside <code>mu_vk.h</code>, using
+<code>mu_bulk_storage</code> / <code>mu_array</code> or a fixed buffer
+owned by <code>ctx</code>.</p>
+<pre><code> external/mu_lib/mu/mu_deferred_free.h        unchanged
+ mu_vk/mu_vk.h
+   └─ struct retire_queue { ... }            reimplemented in the layer</code></pre>
+<p><strong>Pros</strong></p>
+<ul>
+<li><code>mu_lib</code> stays untouched; no submodule commit/version
+change; layer is self-contained.</li>
+<li>Can be shaped exactly around <code>ctx</code>'s frame lifecycle with
+no generality.</li>
+</ul>
+<p><strong>Cons</strong></p>
+<ul>
+<li>Duplicates a deferred-free container inside the layer; contradicts
+root rule 13's "prefer <code>mu</code>".</li>
+<li>Any other project using <code>mu_vk</code> gets a second private
+copy of the concept.</li>
+<li>More code for the layer to own and test.</li>
+</ul>
+<hr />
+<h2
+id="7-option-d--only-add-growth-to-mu_deferred_free-keep-frame-buckets">7.
+Option D — only add growth to <code>mu_deferred_free</code>, keep frame
+buckets</h2>
+<p>Add <code>mu_deferred_free_reserve(q, new_capacity)</code> (and maybe
+per-bucket stats), but keep the frame-count clock. The layer advances
+buckets when the reused frame slot's timeline/fence completes.</p>
+<pre><code> frame slot 0: wait timeline 39 done → advance bucket → free entries from frame 39
+ frame slot 1: wait timeline 40 done → ...</code></pre>
+<p><strong>Pros</strong></p>
+<ul>
+<li>Smallest <code>mu_lib</code> change; existing behavior
+preserved.</li>
+<li>Safe if every frame slot wait bounds GPU lag; no keyed-mode
+complexity.</li>
+</ul>
+<p><strong>Cons</strong></p>
+<ul>
+<li>Frees whole frames, not individual submits; async compute / multiple
+submits per frame are still over-retained (or unsafe if you advance by
+frame count without waits).</li>
+<li>The previous renderer's per-submission <code>retire_value</code>
+capability is lost.</li>
+<li>Frame-bucket <code>reserve</code> must preserve per-bucket contents
+while reallocating; easy but more index math than a single circular
+array.</li>
+</ul>
+<hr />
+<h2 id="8-side-by-side-comparison">8. Side-by-side comparison</h2>
+<table>
+<thead>
+<tr>
+<th>Criterion</th>
+<th>A: extend <code>mu_deferred_free</code></th>
+<th>B: new <code>mu_retire_queue</code></th>
+<th>C: layer-local</th>
+<th>D: growth only</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Timeline precision</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>no (frame granularity)</td>
+</tr>
+<tr>
+<td>Multi-submit / dropped frame</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>tricky</td>
+</tr>
+<tr>
+<td>GPU-lag safety</td>
+<td>automatic</td>
+<td>automatic</td>
+<td>automatic</td>
+<td>relies on frame-slot waits</td>
+</tr>
+<tr>
+<td>Frame-path allocation</td>
+<td>none</td>
+<td>none</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>mu_lib</code> edit required</td>
+<td>yes (additive)</td>
+<td>yes (new file/header)</td>
+<td>no</td>
+<td>yes (small)</td>
+</tr>
+<tr>
+<td>Existing <code>mu_deferred_free</code> callers</td>
+<td>unchanged</td>
+<td>unchanged</td>
+<td>unchanged</td>
+<td>unchanged</td>
+</tr>
+<tr>
+<td>New <code>mu</code> container type</td>
+<td>no</td>
+<td>yes</td>
+<td>no (private)</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Struct/code simplicity</td>
+<td>medium (dual mode)</td>
+<td>high</td>
+<td>high</td>
+<td>high</td>
+</tr>
+<tr>
+<td>Rule 13 fit</td>
+<td>good</td>
+<td>good</td>
+<td>weak</td>
+<td>good</td>
+</tr>
+<tr>
+<td>Payload handling</td>
+<td>external token</td>
+<td>external token</td>
+<td>external token</td>
+<td>external token</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Compatibility answer already given:</strong> if we extend
+<code>mu_deferred_free</code>, you chose a <strong>breaking
+redesign</strong> of it rather than a dual-mode struct. That removes
+Option A as drawn above and turns it into:</p>
+<ul>
+<li>replace the frame-bucket layout with a single keyed ring API,</li>
+<li>update the few <code>mu_lib</code> call sites/tests,</li>
+<li>no old <code>mu_deferred_free_init/push/advance</code> behavior
+promised.</li>
+</ul>
+<p>In that world the real choice is between <strong>breaking
+<code>mu_deferred_free</code> into a keyed queue (A′)</strong> and
+<strong>leaving it alone + adding <code>mu_retire_queue</code>
+(B)</strong>, with C and D as no-edit alternatives.</p>
+<hr />
+<h2 id="9-payload-ownership-where-the-vulkan-handles-live">9. Payload
+ownership: where the Vulkan handles live</h2>
+<p>This is independent of which queue wins. The queue stores only an
+opaque <code>void*</code> (or token), but the callback must know which
+<strong>Vulkan objects</strong> to destroy. The handle slot cannot be
+that payload:</p>
+<pre><code> BEFORE destroy:
+   handle pool slot 7  ──► { VkBuffer buf=0xAAA, VmaAllocation alloc=0xBBB }
+   app holds handle h = (index 7, gen 3)
+
+ buffer_destroy(ctx, h):
+   1. mu_handle_pool_free() → slot 7 is now free, gen bumps to 4
+      - app&#39;s h=(7,3) is immediately invalid ✔
+      - a new buffer_create() can immediately reuse slot 7, overwriting buf/alloc ✘
+   2. push retirement entry for the OLD 0xAAA/0xBBB</code></pre>
+<p>If the queue entry's <code>user</code> pointer was
+<code>&amp;pool.slots[7]</code>, the slot might already belong to a new
+buffer when the callback runs. If the callback is called with the new
+buffer's handles, it destroys the wrong object or double-frees.</p>
+<h3 id="91-preallocated-retire-record-pool--token">9.1 Preallocated
+retire-record pool + token</h3>
+<pre><code> ctx
+  ├─ delete_queue: [ {key=42, token=11} {key=43, token=12} ... ]
+  │
+  └─ retire_records[capacity]:
+        token 11: { kind=BUFFER, VkBuffer=0xAAA, VmaAllocation=0xBBB }
+        token 12: { kind=IMAGE,  VkImage =0xCCC, VmaAllocation=0xDDD }
+
+ buffer_destroy(h):
+    record = retire_record_alloc()     // O(1) free-list pop, preallocated
+    record = { BUFFER, slot.buf, slot.alloc }
+    queue.push(retire_value, token(record))
+    mu_handle_pool_free(h)             // slot reusable now
+
+ reap when completed &gt;= 42:
+    callback(ctx, token 11) → vmaDestroyBuffer(ctx-&gt;vma, 0xAAA, 0xBBB)
+    retire_record_free(token 11)       // returns to free-list</code></pre>
+<ul>
+<li>Zero per-destroy allocation: both arrays are allocated at
+<code>ctx_init</code> and grown only at <code>frame_begin</code> (same
+growth policy as the queue).</li>
+<li>Generic callback API stays <code>fn(void* ptr, void* user)</code> if
+<code>ptr</code> is the encoded token or record pointer; the callback
+knows <code>ctx</code> through <code>user</code>.</li>
+<li>Can hold any object kind in a tagged struct/union, or simply be a
+fixed byte block per record.</li>
+<li>Cost at defaults: 1024 queue entries × 16 B (key+ptr) = 16 KiB; 1024
+retire records × ~40–48 B ≈ 40–48 KiB; free-list head array optional
+(can use index links inside records) ≈ few KiB. Total on the order of
+<strong>64 KiB resident</strong> for the default 1024 capacity — trivial
+and visible in RSS stats.</li>
+<li>Needs a policy for record-pool exhaustion identical to queue
+overflow (debug panic, release wait + reap oldest).</li>
+</ul>
+<h3 id="92-inline-fixed-size-payload-in-the-queue-entry">9.2 Inline
+fixed-size payload in the queue entry</h3>
+<pre><code> delete_queue entry (one struct, no separate pool):
+   { uint64_t retire_value; uint8_t kind; uint8_t pad[7];
+     union { struct { VkBuffer b; VmaAllocation a; } buffer;
+             struct { VkImage i; VmaAllocation a; } image;
+             ... } payload; }</code></pre>
+<ul>
+<li><strong>Pro:</strong> one allocation, no token/pool indirection; no
+second capacity to size; no record exhaustion case.</li>
+<li><strong>Con:</strong> the queue becomes Vulkan-aware (or has a fixed
+max payload size and a generic byte buffer); every entry pays the
+largest payload size (e.g. 40+ bytes) even for tiny objects; less
+generic for arbitrary callbacks; if a new resource needs more payload
+bytes than the union, changing the entry size changes all entries.</li>
+<li>Could be generalized as
+<code>{ uint64 key; uint32 size; uint8 bytes[N]; }</code> plus a
+callback that decodes it; still caps payload at <code>N</code>.</li>
+<li>With a callback function pointer per entry (<code>fn + user</code> +
+payload), each entry grows to ~64+ bytes, so 1024 entries ≈ 64 KiB —
+similar total to 9.1 but paid for every slot whether used or not.</li>
+</ul>
+<h3 id="93-heap-allocation-per-destroy-closure">9.3 Heap allocation per
+destroy (closure)</h3>
+<pre><code> destroy() → p = malloc(sizeof(Record)); *p = ...; push(key, p);
+ callback(p) → destroy GPU object; free(p);</code></pre>
+<ul>
+<li><strong>Pro:</strong> simplest generic API; grows automatically;
+arbitrary payload size/type.</li>
+<li><strong>Con:</strong> a heap allocation on every destroy, which may
+happen while recording a frame. This violates the layer's
+no-frame-allocation gate, adds allocator contention, and creates an OOM
+path inside <code>destroy()</code> (which returns <code>void</code>).
+Acceptable only if destroy is documented/asserted as a cold,
+asset-load-only operation — which is not true for churn tests or
+streaming.</li>
+</ul>
+<hr />
+<h2 id="10-payload-options-comparison">10. Payload options
+comparison</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>9.1 Pool + token</th>
+<th>9.2 Inline union</th>
+<th>9.3 malloc closure</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Frame-path allocation</td>
+<td>none</td>
+<td>none</td>
+<td><strong>yes</strong></td>
+</tr>
+<tr>
+<td>Memory at 1024 capacity</td>
+<td>~60–70 KiB total</td>
+<td>~40–64 KiB</td>
+<td>variable + heap overhead</td>
+</tr>
+<tr>
+<td>Generic payload kinds</td>
+<td>any record layout</td>
+<td>fixed union / byte cap</td>
+<td>any</td>
+</tr>
+<tr>
+<td>Second capacity to manage</td>
+<td>yes (record pool, same growth as queue)</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Per-destroy CPU cost</td>
+<td>free-list pop + queue push</td>
+<td>memcpy into entry + push</td>
+<td>malloc + init + push</td>
+</tr>
+<tr>
+<td>Complexity in public header</td>
+<td>token index, record pool</td>
+<td>union kinds, max payload size</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Fits zero-alloc / RSS gates</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+</tr>
+</tbody>
+</table>
+<p><strong>9.1</strong> is the safe general choice; <strong>9.2</strong>
+is the leanest if we accept the queue knowing a small closed set of GPU
+object kinds (which is true for this layer: buffer, image, pipeline,
+sampler, …). Both fit the no-allocation rule. <strong>9.3</strong> fails
+it.</p>
+<p>Whichever is chosen, the following are already agreed and independent
+of the option:</p>
+<ul>
+<li>Default delete capacity / retire records: <strong>1024</strong>
+(swapchain images default 8).</li>
+<li>Growth only at <strong><code>frame_begin</code></strong>: grow to
+<code>max(current, previous_peak * 2)</code>.</li>
+<li>Mid-frame overflow: debug <code>MU_PANIC</code>; release
+<strong>waits and reaps</strong> oldest completed entries to make room,
+then grows at the next frame boundary.</li>
+<li>Destroy clock: during recording → current frame's
+<strong>reserved</strong> timeline value; outside a frame → <strong>last
+submitted</strong> timeline value; at shutdown →
+<code>ctx_wait_idle</code> + drain all.</li>
+</ul>
+<hr />
+<h2 id="11-use-cases-visualized">11. Use cases visualized</h2>
+<h3 id="111-cpugame-frame-delay--the-old-mu_deferred_free-use-case">11.1
+CPU/game frame delay — the old <code>mu_deferred_free</code> use
+case</h3>
+<pre><code> CPU frame clock (completed_frame = 9)
+ destroy(mesh) on frame 9, wants &quot;free after 3 ticks&quot;
+
+   push_after(q, completed_now = 9, delay = 3, ptr)
+        key = 9 + 3 = 12
+
+ frame:       9        10        11        12        13
+ completed:   9        10        11        12
+ push        ▲
+ reap                                     ▲  key 12 &lt;= 12 → free mesh</code></pre>
+<p>Useful for ECS/component teardown, worker-job safe points, hot-reload
+snapshots, audio callbacks — any system whose progress is a frame/tick
+counter and has no GPU timeline. Note: <code>mu_lib</code> has tests for
+this container but <strong>no production caller</strong> in this
+repo.</p>
+<h3 id="112-gpu-timeline--the-mu_vk-use-case">11.2 GPU timeline — the
+<code>mu_vk</code> use case</h3>
+<pre><code> frame_begin reserves timeline value 42 (GPU may still be at 39)
+ destroy(tex) during recording → key 42
+ frame_submit signals timeline 42
+
+ GPU completed timeline:   39      40      41      42
+ push                                     ▲
+ reap: no         no      no      no      ▲ 42 &lt;= 42 → free tex</code></pre>
+<p>Handles multi-submit, async compute, dedicated transfer queue, GPU
+lagging behind CPU. Frame-count buckets cannot express this without
+assuming a frame-slot wait.</p>
+<h3 id="113-job-system--counter--any-monotonic-completion-counter">11.3
+Job-system / counter — any monotonic completion counter</h3>
+<pre><code> jobs: 116 117 118 119 120
+ target for this group = 120
+ destroy(obj) → key 120
+ workers complete until completed_jobs = 120
+ reap(completed_jobs) → free obj at 120</code></pre>
+<h3 id="114-one-keyed-container-covers-all-of-them">11.4 One keyed
+container covers all of them</h3>
+<pre><code>                mu_deferred_free (single keyed circular queue)
+
+  ctx / caller
+      │
+      │  push(retire_key, ptr)        or   push_after(cur, delay, ptr)  [inline helper]
+      ▼
+  entries: [ {key=42, ptr} {key=42, ptr} {key=43, ptr} {key=45, ptr} ]
+                 ▲                                            ▲
+                head                                         tail
+      │
+      │  reap(completed_value): pop head while head.key &lt;= completed_value
+      ▼
+  callback(ptr, user) for each popped entry
+
+  GPU path:  push(frame.timeline_value, ptr)     reap(completed_timeline_value)
+  CPU path:  push_after(q, frame_counter, 3, ptr) reap(frame_counter)
+  job path:  push(completed_jobs_target, ptr)     reap(completed_jobs)</code></pre>
+<p><code>push_after(cur, delay, ptr)</code> is literally
+<code>push(q, cur + delay, ptr)</code>. Frame delay is a special case of
+keyed retirement, not a separate data structure.</p>
+<h3 id="115-one-container-vs-two-containers">11.5 One container vs. two
+containers</h3>
+<pre><code> ONE (recommended)                          TWO
+ ─────────────────                          ───
+ mu_lib/mu/mu_deferred_free.h               mu_deferred_free  (frame buckets)   ← CPU users
+   • keyed ring                             mu_retire_queue  (keyed ring)      ← mu_vk
+   • push / push_after / reap / reserve       duplicate: init, drain, destroy, callback,
+   • used by CPU frame users via push_after   reserve, overflow handling, tests
+   • used by mu_vk via push
+                                            two concepts with overlapping semantics</code></pre>
+<h3
+id="116-payload-ownership-decided-preallocated-record-pool--token">11.6
+Payload ownership (decided: preallocated record pool + token)</h3>
+<pre><code> ctx
+  ├─ delete queue:  [ {key=42, token=11} {key=42, token=12} ]
+  └─ retire_records[1024] (preallocated at ctx_init; grown only at frame_begin):
+        11: { kind=BUFFER, VkBuffer=0xAAA, VmaAllocation=0xBBB }
+        12: { kind=IMAGE,  VkImage =0xCCC, VmaAllocation=0xDDD }
+
+ buffer_destroy(h):
+    record = retire_pool_alloc()               // free-list pop, no malloc
+    *record = { BUFFER, slot.buf, slot.alloc }
+    queue.push(key, token(record))
+    mu_handle_pool_free(h)                     // handle invalid immediately
+
+ reap when completed &gt;= 42:
+    callback(ctx, token 11) → vmaDestroyBuffer(...); retire_pool_free(11)</code></pre>
+<p>Default capacity 1024; queue entries ~16 B each, retire records
+~40–48 B each; total ≈60–70 KiB, resident from boot. Mid-frame overflow:
+debug <code>MU_PANIC</code>; release waits/reaps oldest completed
+entries; next <code>frame_begin</code> grows capacity to
+<code>max(current, previous_peak * 2)</code>.</p>
+<hr />
+<h2 id="12-what-is-still-open">12. What is still open</h2>
+<ol type="1">
+<li><strong>Container shape:</strong>
+<ul>
+<li><strong>A)</strong> One container: breaking redesign of
+<code>mu_deferred_free</code> into the keyed ring + inline
+<code>push_after(cur, delay, ptr)</code> helper; delete old bucket mode;
+update <code>mu_lib</code> tests/docs.</li>
+<li><strong>B)</strong> Keep <code>mu_deferred_free</code> untouched;
+add <code>mu_retire_queue</code> in <code>mu_lib</code> for keyed
+use.</li>
+<li><strong>C)</strong> Layer-local keyed queue in <code>mu_vk.h</code>
+(no <code>mu_lib</code> edit).</li>
+<li><strong>D)</strong> Keep frame buckets only (no keyed queue; rely on
+frame-slot waits).</li>
+</ul></li>
+<li><strong>If A is chosen:</strong> keep the existing name
+<code>mu_deferred_free</code> for the keyed queue (with the helper), or
+rename the type (e.g. <code>mu_retire_queue</code>) and drop the old
+name.</li>
+</ol>
+<p><strong>Already decided:</strong> payload storage = preallocated
+retire-record pool + token (11.6); delete capacity / retire records
+default 1024; growth only at <code>frame_begin</code>; mid-frame
+overflow waits and reaps in release; destroy uses reserved frame
+timeline value during recording and last submitted value outside a
+frame.</p>
+<hr />
+<h2 id="13-decision-recorded-2026-12-23">13. Decision recorded
+(2026-12-23)</h2>
+<ul>
+<li><strong>Container:</strong> one keyed <code>mu_deferred_free</code>
+in <code>mu_lib</code> — breaking redesign into a single
+<code>{retire_value, ptr}</code> FIFO ring with <code>push</code>,
+<code>reap</code>, <code>reserve</code>, <code>drain</code>, and inline
+<code>push_after(cur, delay, ptr)</code>; old frame-bucket API removed,
+tests/docs updated. No second <code>mu_retire_queue</code> type.</li>
+<li><strong>Payload:</strong> preallocated retire-record pool + token in
+<code>ctx.deletes</code>.</li>
+<li><strong>Capacity:</strong> defaults 1024 queue entries + 1024 retire
+records, overridable in <code>ctx_desc</code>; growth only at
+<code>frame_begin</code>
+(<code>max(current, previous_peak * 2)</code>).</li>
+<li><strong>Overflow:</strong> debug <code>MU_PANIC</code>; release
+waits/reaps oldest completed entries, grows next
+<code>frame_begin</code>.</li>
+<li><strong>Clock:</strong> reserved frame timeline value during
+recording; last submitted value outside a frame; shutdown waits idle +
+drains.</li>
+</ul>
+</body>
+</html>

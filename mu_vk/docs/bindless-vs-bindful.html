@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc 3.11" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Bindless descriptor updates and bindful vs bindless</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      white-space: pre-wrap;
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      border: none;
+      border-top: 1px solid #1a1a1a;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: 1.5em;}
+    div.column{flex: auto;}
+    @media screen {
+    div.columns{gap: min(4vw, 1.5em);}
+    div.column{overflow-x: auto;}
+    }
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Bindless descriptor updates and bindful vs
+bindless</h1>
+</header>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --muted:#57606a; --line:#d0d7de; --accent:#0969da; --bad:#cf222e; --warn:#9a6700; --ok:#1a7f37; --code:#f0f3f6; }
+  * { box-sizing: border-box; }
+  body { margin:0; max-width:none; padding:0 0 80px; background:var(--bg); color:var(--ink); font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif; }
+  main, body > h1, body > h2, body > h3, body > p, body > ul, body > ol, body > table, body > pre, body > blockquote, body > hr { max-width: 1040px; margin-left:auto; margin-right:auto; padding-left:24px; padding-right:24px; }
+  body > h1 { margin-top:36px; font-size:2rem; line-height:1.2; }
+  body > h2 { margin-top:44px; padding-bottom:8px; border-bottom:2px solid var(--line); font-size:1.45rem; }
+  body > h3 { margin-top:30px; font-size:1.12rem; }
+  pre { background:var(--code); border:1px solid var(--line); border-radius:10px; padding:18px 20px; overflow-x:auto; font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  code { background:var(--code); border-radius:4px; padding:1px 5px; font:0.9em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  pre code { background:none; padding:0; }
+  table { border-collapse:collapse; margin-top:12px; margin-bottom:18px; background:var(--card); border-radius:10px; overflow:hidden; display:table; width:calc(100% - 48px); }
+  th, td { border:1px solid var(--line); padding:9px 12px; vertical-align:top; text-align:left; }
+  th { background:#eef2f6; }
+  blockquote { border-left:4px solid var(--accent); background:#fff; margin-top:14px; margin-bottom:14px; padding-top:8px; padding-bottom:8px; border-radius:0 8px 8px 0; color:var(--muted); }
+</style>
+<h1
+id="bindless-descriptor-updates-frame-slots-and-bindful-vs-bindless">Bindless
+descriptor updates, frame slots, and bindful vs bindless</h1>
+<p>Notes for <code>mu_vk</code> (desktop, bindless) and the future
+mobile renderer (bindful). Companion to <code>skill-audit.md</code>
+finding F1.</p>
+<hr />
+<h2 id="why-write-all-3-sets-at-frame_begin-is-wrong">1. Why “write all
+3 sets at frame_begin” is wrong</h2>
+<p>Three CPU frame slots reuse one descriptor set each:</p>
+<pre class="text"><code>  CPU records frame N into slot (N % 3)
+  GPU may still be executing frames N-1 and N-2 in the other two slots</code></pre>
+<p>Bad timeline (pass-3 design, rejected in pass 4):</p>
+<pre class="text"><code>time ─────────────────────────────────────────────────────────────►
+
+GPU:  [ frame 0: reads set 0 ][ frame 1: reads set 1 ][ frame 2: reads set 2 ]
+                                      ▲                    ▲
+CPU:  wait slot 0 done                │                    │
+      frame 3 begins                  │                    │
+      apply dirty -&gt; write set 0      │                    │
+                  -&gt; write set 1 ─────┘ RACE               │
+                  -&gt; write set 2 ──────────────────────────┘ RACE
+
+      frame 4 begins (slot 1) ...</code></pre>
+<p><code>vkUpdateDescriptorSets</code> is a host write to descriptor
+memory the GPU is reading. Waiting for slot 0 only proves slot 0 is
+free. Slots 1 and 2 may still be reading their sets.
+<code>UPDATE_AFTER_BIND</code> removes the “cannot write a bound set”
+API rule, but it does <strong>not</strong> create a data race exemption:
+the host still must not overwrite descriptors the GPU is actively
+using.</p>
+<p>The same problem exists for <strong>slot reuse</strong>: if an image
+slot is freed and reused while an old pending set still points at it,
+the old frame resolves the new image. <code>mu_vk</code> already ties
+slot reuse to the retire clock; that is separate from updating the
+descriptor sets.</p>
+<hr />
+<h2
+id="correct-model-each-set-is-updated-only-after-its-own-slot-is-free">2.
+Correct model: each set is updated only after its own slot is free</h2>
+<pre class="text"><code>time ─────────────────────────────────────────────────────────────►
+
+GPU:  [ frame 0: reads set 0 ][ frame 1: reads set 1 ][ frame 2: reads set 2 ]
+             done                    done                  done
+CPU:                               wait slot 0
+                                   frame 3 begins (slot 0)
+                                   write dirty entries into set 0 only
+                                   submit frame 3 -&gt; set 0 becomes busy again
+
+                                   wait slot 1
+                                   frame 4 begins (slot 1)
+                                   write dirty entries into set 1 only</code></pre>
+<p>Selected data needed (pass 4):</p>
+<pre class="text"><code>bindless_state
+  per-slot dirty bitsets     dirty_image_bits[3], dirty_buffer_bits[3],
+                             dirty_sampler_bits[3] + counts per kind
+  boot update scratch        VkWriteDescriptorSet + image/buffer/sampler info
+                             sized to effective ctx_desc capacities
+
+frame_begin(slot):
+  wait previous frame in `slot` completed     (its timeline value, if any)
+  if count[kind][slot] &gt; 0: scan its bitset, build all writes in scratch
+  apply only dirty entries for `slot` to sets[slot] in ONE vkUpdateDescriptorSets
+  clear only dirty[slot] counts/bitsets
+  record frame using sets[slot]</code></pre>
+<p>Rejected here: a global dirty set (clearing after slot 0 drops
+changes for slots 1/2); per-slot <code>mu_sparse_set</code> (large
+scattered arrays vs 64-word bitsets); change log + per-slot cursors
+(duplicate writes need coalescing and log lifetime spans all slots); one
+update call per entry/kind (same writes, more host calls).</p>
+<p>Why per-slot dirty state instead of one global dirty set:</p>
+<pre class="text"><code>global dirty set + clear after slot 0 flush:
+  bind A -&gt; global dirty {A}
+  slot 0 flushes A, clears global dirty
+  slots 1 and 2 never receive A  ✗ (their sets still hold the placeholder)
+
+per-slot dirty sets:
+  bind A -&gt; insert A into dirty[0], dirty[1], dirty[2]
+  slot 0 flushes and clears dirty[0]
+  slot 1 later flushes A from dirty[1]
+  slot 2 later flushes A from dirty[2]        ✓</code></pre>
+<p>A small change log with a per-slot cursor is equivalent: each slot
+consumes entries after its own cursor. Either way the invariant is:</p>
+<blockquote>
+<p>A descriptor set is written at <code>frame_begin(slot)</code> only
+after the previous submission that used it has completed, and never
+while it is pending.</p>
+</blockquote>
+<h3 id="same-frame-semantics">Same-frame semantics</h3>
+<p>If typed <code>image_unbind</code>/<code>image_bind</code> (or
+buffer/sampler equivalents) happens <strong>during recording</strong>,
+the current frame’s set has already been flushed. That change becomes
+visible at the next <code>frame_begin</code> for that slot, not
+mid-frame. For explicit same-frame visibility, call
+<code>bindless_flush(ctx)</code> only before the first
+<code>pass_begin</code>; it flushes only the current slot’s set with the
+same one- call path and clears only that slot’s bits. This contract is
+stated in <code>HEADER_DESIGN.md</code> §6.4. Rejected: always allowing
+mid-frame update (unsafe after bind/pending use) and a separate
+descriptor set/pool per frame (extra layout/pool complexity for same
+visibility).</p>
+<h3 id="update_after_bind-reconsidered"><code>UPDATE_AFTER_BIND</code>,
+reconsidered</h3>
+<p>It remains unnecessary for <code>mu_vk</code> if we keep 3 sets and
+update only the freed slot. Keeping it off removes required flags on
+pool/layout/bindings and avoids driver paths for after-bind updates. The
+cost is 3 root sets, but bindless binding happens once per pass, not per
+draw.</p>
+<hr />
+<h2 id="bindless-vs-bindful-the-real-difference">3. Bindless vs bindful:
+the real difference</h2>
+<h3 id="bindless-desktop-mu_vk">3.1 Bindless (desktop
+<code>mu_vk</code>)</h3>
+<pre class="text"><code>one big descriptor table per frame slot
+
+  images[0] images[1] images[2] ... images[4095]
+  buffers[0] ... buffers[4095]
+  samplers[0] ... samplers[15]
+        │
+        └─ one root set, same layout in all 3 slots
+
+draw call:
+  bind pipeline
+  push constants { material_id, image_slot, ... }
+  draw
+  (descriptor set already bound once per pass)</code></pre>
+<ul>
+<li>Shader indexes the table dynamically:
+<code>images[slot]</code>.</li>
+<li>Needs descriptor indexing (non-uniform indexing, array features,
+limits).</li>
+<li>Updates touch a shared table; therefore must be copied per frame
+slot and written only when that slot is free (or synchronized another
+way).</li>
+<li>CPU cost: O(1) slot allocation, one set bind per pass, push
+constants plus dynamic UBO/vertex/index binds per draw (≤4 state changes
++ pipeline bind on change).</li>
+<li>Memory: resident mirror of all slots; placeholders make unbound
+reads visible.</li>
+<li>Driver/hardware risk: wide arrays can have different performance
+across GPUs; requires exact feature/limit validation.</li>
+</ul>
+<h3 id="bindful-future-mobile-renderer">3.2 Bindful (future mobile
+renderer)</h3>
+<pre class="text"><code>descriptor pool per frame slot (3 pools)
+
+  slot 0 pool: [ set(material A) ][ set(material B) ] ... reset after fence
+  slot 1 pool: [ set(...) ] ...                         reset after fence
+  slot 2 pool: [ set(...) ] ...                         reset after fence
+
+draw/material batch:
+  bind pipeline
+  bind descriptor set for material A (at set 0, or set 2 after a common frame set)
+  push constants { transform, parameters }
+  draw</code></pre>
+<ul>
+<li>Each draw/batch binds its own small set; no dynamic array indexing
+needed.</li>
+<li>Sets are allocated from the <em>current slot’s</em> pool while
+recording, submitted, and recycled only after that slot’s fence/timeline
+wait. The pool itself enforces the “don’t touch a live frame’s
+descriptors” rule.</li>
+<li>Does not need <code>descriptorIndexing</code> / non-uniform indexing
+/ large bindless arrays; works on a lower feature floor.</li>
+<li>CPU cost: one or more <code>vkCmdBindDescriptorSets</code> per draw
+or batch, plus push constants and pool reset; still no allocation in the
+steady-state frame path.</li>
+<li>Mobile angle: TBDR hardware and low-end drivers often favor small
+per-draw sets, push constants and material sorting; large bindless
+arrays are not guaranteed to be cheap. Bindful is a deliberate second
+renderer, not a downgrade of the same API.</li>
+</ul>
+<h3 id="shared-skeleton-and-backend-boundary">3.3 Shared skeleton and
+backend boundary</h3>
+<pre class="text"><code>                    +--------------------------------------+
+                    | shared renderer core                 |
+                    | instance/device/queues/WSI           |
+                    | frame slots + fences/timelines       |
+                    | targets/passes (dynamic rendering)   |
+                    | barriers, rings, staging             |
+                    | deferred destruction / retire clock  |
+                    +------------------+-------------------+
+                                       |
+                  +--------------------+--------------------+
+                  |                                         |
+        bindless backend (mu_vk desktop)       bindful backend (mobile)
+        - root set per frame slot              - descriptor pool per frame slot
+        - slot tables + dirty tracking         - per-draw/batch set allocation
+        - descriptor indexing features         - core descriptor sets
+        - push slot ids                        - push per-draw params
+        - 0 binds per draw after pass bind     - binds counted per draw/batch</code></pre>
+<p>Keep bindless assumptions out of the shared core:</p>
+<ol type="1">
+<li><code>pass_begin</code> should not own “bind root set” in the shared
+contract; that is a bindless hook. Bindful binds sets in
+<code>cmd_draw</code> / material batch.</li>
+<li><code>MU_VK_FEATURE_DESCRIPTOR_INDEXING</code>, bindless capacities,
+placeholder textures, <code>image_bind</code> and typed
+<code>image_unbind</code>/<code>buffer_unbind</code>/
+<code>sampler_unbind</code> are bindless-backend details.</li>
+<li><code>pipeline_create</code> layout differs: one root layout per
+domain vs multiple set layouts per material/pass. Keep a backend hook
+for layout creation instead of hard-coding one bindless layout in the
+common pipeline code.</li>
+<li>Shared per-slot fence/timeline wait is the safe point for both:
+bindless updates its set there; bindful resets/reuses its pool
+there.</li>
+<li>Record-cost budgets are separate: bindless measures slot-change
+flush and binds-per-pass; bindful measures binds-per-draw/batch and
+material-sort effectiveness. Do not compare one budget against both
+backends.</li>
+<li>Tests split: bindless needs <code>t_bindless_flush</code> and
+feature/limit checks; bindful needs pool-reset-after-fence and multi-set
+material tests.</li>
+</ol>
+<hr />
+<h2 id="selected-f1-choice-for-mu_vk-accepted-pass-4">4. Selected F1
+choice for <code>mu_vk</code> (accepted pass 4)</h2>
+<p><strong>Per-slot dirty bitsets with dirty counts, update only
+<code>sets[frame_slot]</code> after that slot’s timeline wait.</strong>
+Add an optional <code>bindless_flush()</code> allowed only before the
+first <code>pass_begin</code> of a frame so binds made while recording
+can be made visible in the current frame; without it they take effect at
+the next <code>frame_begin</code> for that slot. Keep
+<code>UPDATE_AFTER_BIND</code> off. Add: - per-slot dirty bitsets (or
+change log + cursor) instead of one global set; - exact
+descriptor-indexing subfeature and limit checks; - explicit next-frame
+visibility rule for bind/unbind during recording; -
+<code>t_bindless_flush</code> with 3 frames in flight and changes every
+frame.</p>
+<p>The bindful renderer is kept as a separate backend sharing the core
+concepts above; do not bake bindless root-set binding or
+descriptor-indexing feature requirements into shared frame/command/pass
+APIs.</p>
+<hr />
+<h2 id="which-update-path-is-fastest-on-desktop">5. Which update path is
+fastest on desktop?</h2>
+<p>Ranked by what costs time on the frame path, not by code
+appearance:</p>
+<h3 id="per-change-cpu-cost">5.1 Per-change CPU cost</h3>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Mechanism</th>
+<th>Work per bind/unbind</th>
+<th>Memory touched</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Global change log + per-slot cursors</td>
+<td>append one <code>uint32_t</code> entry</td>
+<td>one contiguous log tail (best write locality)</td>
+</tr>
+<tr>
+<td>Per-slot dirty bitset</td>
+<td>set one bit in that kind’s bitset for each of the 3 frame slots +
+count</td>
+<td>3 cache lines per distinct kind (counts fixed, tiny);
+boot-allocated</td>
+</tr>
+<tr>
+<td>Per-slot <code>mu_sparse_set</code></td>
+<td><code>contains</code> + write dense/sparse in each of 3 sets</td>
+<td>3 sparse arrays + 3 dense arrays (worst locality; ~hundreds of
+KiB)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="per-frame-flush-cost">5.2 Per-frame flush cost</h3>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Mechanism</th>
+<th>Work at <code>frame_begin(slot)</code> when clean</th>
+<th>Work when dirty</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Per-slot dirty bitset</td>
+<td>1 branch on a count per kind; 0 scan if count is 0</td>
+<td>scan at most 64 <code>uint64_t</code> words per kind (512 B), then
+one descriptor write per <strong>unique</strong> slot</td>
+</tr>
+<tr>
+<td>Per-slot sparse set</td>
+<td>check count</td>
+<td>iterate dense array only; unique slots; better when capacity is huge
+or slots are sparse</td>
+</tr>
+<tr>
+<td>Change log + cursor</td>
+<td>compare tail index with cursor</td>
+<td>walk every log entry since cursor; repeated changes to the same slot
+cost again unless coalesced with a stamp array</td>
+</tr>
+</tbody>
+</table>
+<p>The expensive operation is <strong>not</strong> the CPU bit test; it
+is <code>vkUpdateDescriptorSets</code> (driver descriptor-write work).
+Therefore the best path is the one that (a) emits each changed slot once
+per set per frame and (b) keeps the zero-change frame nearly free. Both
+bitsets and per-slot sparse sets do (a); bitsets do it with fixed
+bounded memory and better cache locality for the 4096-slot default. A
+change log needs extra coalescing to avoid duplicate writes, plus an
+unbounded-ish ring sized for changes across all in-flight frames.</p>
+<h3 id="same-frame-visibility">5.3 Same-frame visibility</h3>
+<p><code>bindless_flush()</code> before the first
+<code>pass_begin</code> costs exactly the same as the next frame’s
+auto-flush, only when the caller invokes it. If unused, the frame does
+one clean-check branch and pays nothing. It therefore wins on latency
+with equal throughput.</p>
+<h3 id="selected-desktop-path">Selected desktop path</h3>
+<ol type="1">
+<li>Per-slot dirty bitsets + counts (allocated at boot, zero frame-path
+allocation); set bit in all 3 slots on change.</li>
+<li>At <code>frame_begin(slot)</code>: after waiting that slot’s
+previous submission, automatically flush <code>sets[slot]</code> if
+dirty.</li>
+<li>Optional <code>bindless_flush(ctx)</code> allowed only before the
+frame’s first <code>pass_begin</code>; flushes <code>sets[slot]</code>
+and clears that slot’s bits.</li>
+<li>Never write another slot’s set; never call
+<code>UPDATE_AFTER_BIND</code>.</li>
+<li>Batch <strong>all</strong> dirty image, buffer and sampler entries
+for the slot into <strong>one</strong>
+<code>vkUpdateDescriptorSets</code> call; a clean frame makes zero
+descriptor calls. Never issue one Vulkan call per dirty entry or per
+slot kind.</li>
+<li>Batching reduces API-call overhead only; it does not reduce the
+number of <code>VkWriteDescriptorSet</code> entries the driver
+processes. Count both:
+<ul>
+<li><code>update_calls</code>: 0 on a clean frame, 1 for any dirty flush
+of the slot;</li>
+<li><code>descriptor_writes</code>: number of unique dirty slots written
+in that call. Contiguous dirty runs may be coalesced into multi-element
+writes later; measure before adding that complexity.</li>
+</ul></li>
+<li>Build the write list in a boot-allocated scratch array in
+<code>bindless_state</code> sized to the effective capacities (the
+<code>ctx_desc</code> slot counts; default images 4096 + buffers 4096 +
+samplers 16), with matching image/buffer/sampler info arrays, so the
+flush never allocates and never needs a second API call because scratch
+ran out.</li>
+</ol>
+<p>Steady-state desktop cost: zero descriptor writes and zero
+<code>vkUpdateDescriptorSets</code> calls on frames with no slot change;
+one call with only the unique changed slots on a dirty flush.</p>
+</body>
+</html>

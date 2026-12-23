@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc 3.11" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Vulkan rendering expert skill audit — mu_vk design</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      white-space: pre-wrap;
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      border: none;
+      border-top: 1px solid #1a1a1a;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: 1.5em;}
+    div.column{flex: auto;}
+    @media screen {
+    div.columns{gap: min(4vw, 1.5em);}
+    div.column{overflow-x: auto;}
+    }
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Vulkan rendering expert skill audit — mu_vk
+design</h1>
+</header>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --muted:#57606a; --line:#d0d7de; --accent:#0969da; --bad:#cf222e; --warn:#9a6700; --ok:#1a7f37; --code:#f0f3f6; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif; }
+  main, body > h1, body > h2, body > h3, body > p, body > ul, body > ol, body > table, body > pre, body > blockquote, body > hr { max-width: 1100px; margin-left:auto; margin-right:auto; padding-left:24px; padding-right:24px; }
+  body > h1 { margin-top:32px; font-size:1.95rem; line-height:1.2; }
+  body > h2 { margin-top:40px; padding-bottom:6px; border-bottom:2px solid var(--line); font-size:1.35rem; }
+  body > h3 { margin-top:26px; font-size:1.08rem; }
+  pre { background:var(--code); border:1px solid var(--line); border-radius:10px; padding:16px 18px; overflow-x:auto; font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  code { background:var(--code); border-radius:4px; padding:1px 5px; font:0.9em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  pre code { background:none; padding:0; }
+  table { border-collapse:collapse; margin-top:10px; margin-bottom:18px; background:var(--card); display:table; width:calc(100% - 48px); }
+  th, td { border:1px solid var(--line); padding:8px 10px; vertical-align:top; text-align:left; }
+  th { background:#eef2f6; }
+  blockquote { border-left:4px solid var(--accent); background:#fff; margin-top:14px; margin-bottom:14px; padding-top:8px; padding-bottom:8px; border-radius:0 8px 8px 0; color:var(--muted); }
+</style>
+<h1 id="vulkan-rendering-expert-skill-audit-of-mu_vk-design">Vulkan
+Rendering Expert Skill — audit of <code>mu_vk</code> design</h1>
+<p>Status: design audit of the <strong>pass-3</strong> documents,
+updated 2026-12-23 with the <strong>pass-4 resolutions</strong>. No
+implementation yet. Sources audited: <code>DESIGN.md</code> (pass 3),
+<code>mu_vk/HEADER_DESIGN.md</code> (pass 3), and the local clone of
+<code>oahc09/vulkan-rendering-expert-skill</code> at
+<code>/tmp/opencode/vulkan-rendering-expert-skill</code> (skill
+protocol, <code>hard_rules.md</code>,
+<code>task_routing_rules.md</code>, architecture, resource,
+synchronization, frame, swapchain and descriptor cards). The current
+authoritative documents are now pass 4: <code>DESIGN.md</code> §15/§15b
+and <code>mu_vk/HEADER_DESIGN.md</code> §9/§9.1/§9.2 record every
+accepted decision with rejected alternatives.</p>
+<p>Tags used: <code>[CODE]</code> = pass-3 design text quoted at audit
+time; <code>[SPEC]</code> / <code>[REF]</code> = Vulkan rules;
+<code>[GUIDE]</code> / <code>[ENGINE]</code> / <code>[TOOL]</code> =
+guidance or verification advice.</p>
+<h3 id="pass-4-resolution-map-all-audit-findings-accepted">Pass-4
+resolution map (all audit findings accepted)</h3>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Finding</th>
+<th>Pass-4 resolution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>F1 bindless all-set update race</td>
+<td>Per-slot dirty bitsets + counts, flush only <code>sets[slot]</code>
+after that slot’s timeline wait; one batched
+<code>vkUpdateDescriptorSets</code> per dirty slot from boot scratch;
+optional <code>bindless_flush</code> before first
+<code>pass_begin</code>; mid-recording changes otherwise visible next
+<code>frame_begin</code> for each slot; no
+<code>UPDATE_AFTER_BIND</code>; exact descriptor-indexing
+subfeatures/limits checked at boot. <code>HEADER_DESIGN.md</code>
+§3.3/§6.4, <code>bindless-vs-bindful.md</code>.</td>
+</tr>
+<tr>
+<td>F2 surface/present queue ordering</td>
+<td><code>ctx_desc.create_surface</code> callback runs inside
+<code>ctx_init</code> after instance and before present queue/surface
+support/device selection; null = headless; no public surface handle.
+<code>HEADER_DESIGN.md</code> §5/§6.3.</td>
+</tr>
+<tr>
+<td>F3 swapchain lifecycle/retirement</td>
+<td><code>oldSwapchain</code> replacement; acquire/present result
+mapping; optional <code>VK_EXT_swapchain_maintenance1</code> present
+fences else <code>vkDeviceWaitIdle</code> fallback (frame fence never
+proves present); zero/sentinel extent suspends target
+(<code>NOT_READY</code>) and positive reattach; extent/image-count/usage
+validation; shared-family concurrent sharing.
+<code>HEADER_DESIGN.md</code> §6.3, <code>DESIGN.md</code> §8.</td>
+</tr>
+<tr>
+<td>F4 barrier producer/consumer</td>
+<td>Compact <code>barrier_desc</code> arrays + layer-owned
+<code>Stage</code>/<code>Access</code>; layer mirrors per-image current
+layout for <code>oldLayout</code>; one
+<code>vkCmdPipelineBarrier2</code> per call; pass <code>StoreOp</code>
+and depth final layout. <code>HEADER_DESIGN.md</code> §6.2.</td>
+</tr>
+<tr>
+<td>F5 timeline/deferred edge cases</td>
+<td><code>frame_abort</code> consumes acquired semaphore and signals
+reserved timeline value/presents; per-slot previous-value waits (no
+unsigned subtraction); checked wait/get/submit results; index tokens
+stable across record growth; strictly increasing non-decreasing keys;
+per-image/slot semaphore reuse rules. <code>HEADER_DESIGN.md</code>
+§5.2/§6.7, <code>deferred-destroy-options.md</code>.</td>
+</tr>
+<tr>
+<td>F6 upload/transfer ownership</td>
+<td><code>image_upload</code> region descriptor; immediate copy into
+staging ring; current-frame or next-<code>frame_begin</code> record on
+graphics queue; pending-upload capacity; dedicated transfer queue
+reserved for future explicit transfers only.
+<code>HEADER_DESIGN.md</code> §6.1.</td>
+</tr>
+<tr>
+<td>F7 ring wiring/state budget</td>
+<td>Dynamic uniform buffer offset plus vertex/index ring binds in
+<code>cmd_draw</code>; ≤4 state-change calls per draw plus pipeline bind
+on change; uniform/vertex/staging alignment and wrap tests.
+<code>HEADER_DESIGN.md</code> §6.7, <code>DESIGN.md</code> §11.</td>
+</tr>
+<tr>
+<td>F8 feature mapping</td>
+<td>Exact layer-bit → Vulkan field/extension table, candidate filtering
+before selection, subfeature/descriptor-limit checks, named
+<code>MU_PANIC</code> on boot failure, optional maintenance1 fallback,
+stored feature chain. <code>HEADER_DESIGN.md</code> §3.3.</td>
+</tr>
+<tr>
+<td>F9 API/layout consistency</td>
+<td>Public <code>surface</code> type removed; expanded
+<code>Status</code>
+incl. <code>NOT_READY/TIMEOUT/SURFACE_LOST/DEVICE_LOST/BAD_PARAM/BAD_STATE</code>;
+device-lost ctx poison; idempotent shutdown; pass depth StoreOp/final
+layout; vertex format/stride validation; image upload mip/layer/region;
+static asserts and concrete nested ctx state.
+<code>HEADER_DESIGN.md</code> §5.1/§6.1/§6.2/§6.3/§6.7.</td>
+</tr>
+</tbody>
+</table>
+<p>Tests added beyond the original list: <code>t_bindless_flush</code>,
+<code>t_feature_gate</code>, <code>t_barrier_hazard</code>,
+<code>t_upload</code>, <code>t_delete_queue</code>,
+<code>t_frame_abort</code>, <code>t_swapchain_policy</code>,
+<code>t_offscreen</code>, <code>t_leak</code>,
+<code>t_record_cost</code>, <code>t_shutdown_idempotent</code>,
+odd-tail/ring-overrun, and validation-layer headless runs where
+available (not this sandbox).</p>
+<hr />
+<h2 id="evidence-map-and-architecture-map">1. Evidence Map and
+Architecture Map</h2>
+<p><code>[CODE]</code> Current design chain:</p>
+<pre class="text"><code>mu_vk/HEADER_DESIGN.md §5
+  ctx (stack, transparent)
+    ├─ hot        : ctx_hot, frames[3], swapchain hot arrays
+    ├─ warm       : delete_queue, bindless_state, bindless sets[3]
+    └─ cold       : instance_state, device_state, registries
+
+mu_vk/HEADER_DESIGN.md §6 / DESIGN.md §5
+  create ─► handle registry ─► VMA / VkBuffer / VkImage / VkPipeline
+             │
+             └─ destroy: handle generation++ now; retire record + token
+                         -&gt; timeline-keyed mu_deferred_free
+                         -&gt; reap when completed timeline &gt;= retire_value
+
+frame:
+  frame_begin   : reserve timeline, wait slot, acquire, flush bindless,
+                  reset rings / cmd
+  record        : pass_begin (bind root set) -&gt; cmd_bind_pipeline -&gt;
+                  cmd_push_constants -&gt; cmd_draw / cmd_dispatch
+  frame_submit  : vkQueueSubmit2 (acquire wait, present render_finished signal,
+                  timeline signal)
+  frame_end     : vkGetSemaphoreCounterValue -&gt; reap retirements
+  present       : vkQueuePresentKHR -&gt; OUT_OF_DATE / SUBOPTIMAL handling</code></pre>
+<p>This chain is sound as a skeleton. The findings below are places
+where the object-level or queue-level contract is still missing or
+wrong.</p>
+<hr />
+<h2 id="findings-correctness-spec-gaps">2. Findings — correctness / spec
+gaps</h2>
+<h3
+id="f1-p0-bindless-write-all-3-sets-at-frame_begin-races-with-in-flight-frames">F1
+(P0) — Bindless “write all 3 sets at frame_begin” races with in-flight
+frames</h3>
+<p><code>[CODE]</code> <code>mu_vk/HEADER_DESIGN.md §6.4</code>:
+“changes are flushed into all in-flight root sets at the next
+<code>frame_begin</code> before recording.”</p>
+<p><code>[SPEC]</code> A <code>VkDescriptorSet</code> that is referenced
+by a pending command buffer must not be modified unless the binding was
+created with <code>UPDATE_AFTER_BIND</code> (and the matching type
+feature and pool/layout flags are set) or the command buffer is no
+longer pending. <code>[SPEC][REF]</code> <code>descriptor_set</code> /
+<code>descriptor_indexing</code> cards;
+<code>vkUpdateDescriptorSets</code> host synchronization rules.</p>
+<p>Writing <code>sets[0]</code>, <code>sets[1]</code>,
+<code>sets[2]</code> at <code>frame_begin</code> for frame slot 0 while
+frames 1 and 2 are still executing writes descriptor sets that the GPU
+is reading. This is the same class of bug that pass 1 had with one set,
+only multiplied by 3.</p>
+<p><strong>Required fix:</strong> only update the set for the current
+frame slot, after waiting for that slot’s previous submission. To still
+deliver changes made while other sets exist, keep per-slot dirty
+tracking (for example three <code>mu_sparse_set</code>s or a per-slot
+last-seen change sequence) and update only
+<code>sets[frame_slot]</code>. <code>[GUIDE][ENGINE]</code></p>
+<p>Also missing: the exact descriptor-indexing subfeatures and limits.
+Needed at minimum (if shaders use non-uniform indexing and partially
+bound arrays): <code>descriptorBindingPartiallyBound</code>,
+<code>shaderSampledImageArrayNonUniformIndexing</code>, the matching
+storage/uniform buffer non-uniform feature if used, and
+<code>vkGetDescriptorSetLayoutSupport</code> /
+<code>vkGetPhysicalDeviceDescriptorIndexingProperties</code> checks for
+<code>maxPerSetDescriptors</code> and per-type descriptor limits. A
+single <code>MU_VK_FEATURE_DESCRIPTOR_INDEXING</code> bit does not
+enable those subfeatures. <code>[SPEC]</code></p>
+<h3 id="f2-p0-present-queue-family-and-surfacedevice-init-ordering">F2
+(P0) — Present queue family and surface/device init ordering</h3>
+<p><code>[CODE]</code> <code>DESIGN.md §8</code>,
+<code>mu_vk/HEADER_DESIGN.md §5.1</code>, §6.3: <code>ctx_init</code>
+creates the instance and logical device; the caller creates
+<code>VkSurfaceKHR</code> afterwards with
+<code>ctx.instance.instance</code>; <code>device_state</code> has
+<code>graphics_queue</code>, <code>compute_queue</code>,
+<code>transfer_queue</code> but no <code>present_queue</code> /
+<code>present_family</code>.</p>
+<p><code>[SPEC]</code> <code>vkGetPhysicalDeviceSurfaceSupportKHR</code>
+requires a <code>VkSurfaceKHR</code> and a physical device;
+present-capable queue selection happens after the surface exists. Queue
+families may support graphics but not presentation, or presentation on a
+different family. <code>[REF]</code> surface / swapchain / device
+cards.</p>
+<p>This means the current single <code>ctx_init</code> cannot correctly
+select a present queue family on all devices. Options:</p>
+<ol type="1">
+<li><strong>Surface callback in <code>ctx_desc</code></strong> —
+<code>ctx_init</code> creates the instance, invokes
+<code>create_surface(instance, user)</code> supplied by the app (GLFW
+wrapper), then queries surface support and creates the device. Layer
+still contains no platform code.</li>
+<li><strong>Two-phase init</strong> — <code>ctx_init</code> creates
+instance only; app creates surface;
+<code>ctx_init_device(ctx, surface)</code> creates device/queues. More
+API surface.</li>
+<li><strong>Create queues for candidate families</strong> — create a
+queue for every family and choose the present family after surface
+creation; complex queue bookkeeping.</li>
+<li><strong>Assume graphics family supports present</strong> — simplest,
+but non-portable; not acceptable as a hard rule without a fallback.</li>
+</ol>
+<p>Independently, <code>device_state</code> must contain
+<code>present_queue</code> and <code>present_family</code> (and a
+query/selection rule). <code>[ENGINE]</code></p>
+<h3
+id="f3-p1-swapchain-lifecycle-and-present-resource-retirement-are-under-specified">F3
+(P1) — Swapchain lifecycle and present-resource retirement are
+under-specified</h3>
+<p><code>[CODE]</code> <code>DESIGN.md §7</code> and §8,
+<code>mu_vk/HEADER_DESIGN.md §6.3</code>: swapchain target,
+<code>target_reattach</code>, <code>OUT_OF_DATE</code> /
+<code>SUBOPTIMAL</code>, binary semaphores.</p>
+<p>Missing contracts:</p>
+<ul>
+<li><code>oldSwapchain</code> field and exact order of create-new /
+retire-old.</li>
+<li><code>VK_ERROR_OUT_OF_DATE_KHR</code> from acquire: no image
+acquired; do not submit/present and do not reset an unsubmitted frame
+fence. <code>VK_SUBOPTIMAL_KHR</code> from acquire does return an image;
+finish this frame and recreate afterwards. <code>[SPEC]</code></li>
+<li><code>VK_ERROR_SURFACE_LOST_KHR</code> /
+<code>VK_ERROR_DEVICE_LOST</code> status mapping and stop path.</li>
+<li>Present-resource retirement: a frame’s submit completion does
+<strong>not</strong> prove the presentation engine has consumed the
+<code>render_finished[imageIndex]</code> binary semaphore. Reuse needs a
+present fence (<code>VK_EXT_swapchain_maintenance1</code>) or the
+conservative acquire/semaphore discipline.
+<code>[SPEC][GUIDE]</code></li>
+<li>Extent: <code>currentExtent</code> may be <code>0xFFFFFFFF</code>
+(choose requested extent) or <code>0</code> (minimized: defer recreate).
+Clamp <code>minImageCount</code> / <code>maxImageCount</code> and check
+<code>MU_VK_MAX_SWAPCHAIN_IMAGES = 8</code>.</li>
+<li><code>supportedUsageFlags</code>: swapchain image usage must be a
+subset of surface capabilities; decide direct
+<code>COLOR_ATTACHMENT</code> vs <code>TRANSFER_DST</code> blit.</li>
+<li><code>preTransform</code>, <code>compositeAlpha</code>,
+<code>clipped</code>, color space, format list refresh.</li>
+<li>On extent change rebuild swapchain-dependent depth / MSAA /
+offscreen targets and update descriptors; transient rings and pipelines
+stay untouched.</li>
+<li><code>target_reattach</code> should explain what it waits on and how
+old swapchain resources are retired.</li>
+</ul>
+<h3 id="f4-p1-barrier-api-cannot-express-producerconsumer-dependency">F4
+(P1) — Barrier API cannot express producer/consumer dependency</h3>
+<p><code>[CODE]</code> <code>mu_vk/HEADER_DESIGN.md §6.2</code>:
+<code>cmd_barrier_image(ctx, img, aspect, new_layout)</code> and
+<code>cmd_barrier_buffer(ctx, buffer)</code>; no stage/access
+parameters. <code>[SPEC][GUIDE]</code>
+<code>synchronization_lifecycle</code> / <code>synchronization2</code>:
+a barrier must name source and destination stage/access (and layout
+transition for images). A full <code>ALL_COMMANDS</code> barrier is
+legal but conservative and can stall stages.</p>
+<p>Decide: expose layer-owned <code>Stage</code>/<code>Access</code>
+enums and a barrier struct, or document these as full-flush helpers and
+add a measured cost note. Also define who tracks current layout for the
+<code>oldLayout</code> field and when <code>pass_begin</code> /
+<code>pass_end</code> emit attachment transitions.
+<code>pass_desc</code> currently has <code>color_final_layouts</code>
+but no depth final layout or <code>StoreOp</code>.
+<code>[ENGINE]</code></p>
+<h3 id="f5-p1-timelinedeferred-queue-edge-cases">F5 (P1) —
+Timeline/deferred-queue edge cases</h3>
+<p><code>[CODE]</code> <code>DESIGN.md §5.2</code>,
+<code>mu_vk/HEADER_DESIGN.md §5.2</code>: keyed queue, reserved timeline
+value, dropped-frame contract.</p>
+<p>Missing details:</p>
+<ul>
+<li>No API/behavior for an aborted/dropped frame after
+<code>frame_begin</code> acquired an image and reserved a timeline
+value. It must either signal the reserved value with an empty submit and
+present/recover the acquired image, or retag all entries keyed to it.
+Define <code>frame_abort</code> / <code>frame_submit</code> error
+recovery. <code>[SPEC]</code></li>
+<li>First-frame wait: do not compute
+<code>frame_id - frames_in_flight</code> with unsigned underflow;
+per-slot previous value wait (skip when never submitted) is simpler.
+<code>[SPEC]</code></li>
+<li>Timeline wait stage masks: <code>ALL_COMMANDS</code> for the frame
+completion wait vs earliest consumer stage for acquire; not a blanket
+<code>TOP_OF_PIPE</code>. <code>[GUIDE]</code></li>
+<li>Check <code>vkGetSemaphoreCounterValue</code> /
+<code>vkWaitSemaphores</code> results and timeout;
+<code>ctx_wait_idle</code> must check <code>vkDeviceWaitIdle</code>
+including <code>VK_ERROR_DEVICE_LOST</code>. <code>[SPEC]</code></li>
+<li>Token must be an <strong>index</strong>, not a pointer into
+<code>retire_record[]</code>: growing the record pool at
+<code>frame_begin</code> may reallocate it while queue entries are
+pending. <code>[ENGINE]</code></li>
+<li>Queue keys must be non-decreasing; debug assert and test. Enable
+<code>timelineSemaphore</code> feature explicitly; signal values
+strictly increase. <code>[SPEC]</code></li>
+</ul>
+<h3
+id="f6-p1-transfer-queue-upload-batching-and-queue-family-ownership">F6
+(P1) — Transfer queue, upload batching and queue-family ownership</h3>
+<p><code>[CODE]</code> <code>DESIGN.md §5.4</code>:
+<code>image_upload</code> uses a dedicated transfer queue family if one
+exists and batches uploads into the next frame’s command buffer;
+<code>mu_vk/HEADER_DESIGN.md §6.1</code> says uploads before
+<code>frame_begin</code> are batched into the next frame’s command
+buffer.</p>
+<p>Two inconsistencies: a dedicated transfer queue needs its own command
+buffer and submission (not the graphics frame’s command buffer), and
+transfer-to-graphics handoff needs a semaphore or timeline dependency
+plus queue-family ownership transfer (release/acquire barriers) or
+resources created <code>VK_SHARING_MODE_CONCURRENT</code>.
+<code>[SPEC]</code> <code>[REF]</code> queue family ownership / resource
+cards.</p>
+<p>Also define: <code>image_upload</code> outside a frame (where staging
+data is stored, capacity limit), <code>image_upload</code> inside a
+frame, staging ring consumption/retirement, return status, and whether
+uploads are synchronous or become visible next frame.
+<code>[ENGINE]</code></p>
+<h3 id="f7-p1-uniformvertexindex-ring-wiring-is-incomplete">F7 (P1) —
+Uniform/vertex/index ring wiring is incomplete</h3>
+<p><code>[CODE]</code> <code>mu_vk/HEADER_DESIGN.md §6.7</code>:
+<code>uniform_push</code> returns a <code>slice</code>;
+<code>draw_desc</code> carries vertex/index slices but no uniform slice;
+<code>cmd_draw</code> does not describe how the shader receives the
+uniform slice. <code>cmd_draw</code> implies binding of vertex/index
+ring buffers with offsets (<code>vkCmdBindVertexBuffers2</code>,
+<code>vkCmdBindIndexBuffer</code>), but that state-change cost is not in
+the §11 “≤1 state-change call per draw” budget.</p>
+<p>Decide and document:</p>
+<ul>
+<li>uniform ring access: dynamic uniform buffer offset (extra bind/state
+call), bindless buffer slot, or storage-buffer + push-constant
+offset;</li>
+<li>uniform slice alignment
+(<code>minUniformBufferOffsetAlignment</code>);</li>
+<li>whether <code>cmd_draw</code> binds geometry ring buffers each draw
+and how that is counted;</li>
+<li>staging ring capacity and flush semantics for
+<code>image_upload</code>. <code>[ENGINE][SPEC]</code></li>
+</ul>
+<h3 id="f8-p1-feature-mapping-and-device-capability-checks">F8 (P1) —
+Feature mapping and device capability checks</h3>
+<p><code>[CODE]</code> <code>DESIGN.md §4.1</code>,
+<code>mu_vk/HEADER_DESIGN.md §3.3</code>: feature bitfield,
+<code>feature_chain</code>, five required defaults, opt-ins.</p>
+<p>Needed mapping table from <code>MU_VK_FEATURE_*</code> to exact
+<code>VkPhysicalDevice*Features</code> fields and extension names, plus
+checks before device creation:</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Bit</th>
+<th>Vulkan field / extension</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SYNCHRONIZATION2</td>
+<td><code>VkPhysicalDeviceVulkan13Features.synchronization2</code></td>
+</tr>
+<tr>
+<td>DYNAMIC_RENDERING</td>
+<td><code>VkPhysicalDeviceVulkan13Features.dynamicRendering</code></td>
+</tr>
+<tr>
+<td>TIMELINE_SEMAPHORE</td>
+<td><code>VkPhysicalDeviceVulkan12Features.timelineSemaphore</code></td>
+</tr>
+<tr>
+<td>DESCRIPTOR_INDEXING</td>
+<td><code>VkPhysicalDeviceVulkan12Features.descriptorIndexing</code> +
+required subfeatures (F1)</td>
+</tr>
+<tr>
+<td>16BIT_STORAGE</td>
+<td>choose the <code>VkPhysicalDeviceVulkan11Features</code> storage
+bits actually needed</td>
+</tr>
+<tr>
+<td>BUFFER_DEVICE_ADDRESS</td>
+<td><code>VkPhysicalDeviceVulkan12Features.bufferDeviceAddress</code></td>
+</tr>
+<tr>
+<td>FULL_DRAW_INDEX32</td>
+<td><code>VkPhysicalDeviceFeatures.fullDrawIndexUint32</code></td>
+</tr>
+<tr>
+<td>MAINTENANCE4</td>
+<td><code>VkPhysicalDeviceVulkan13Features.maintenance4</code></td>
+</tr>
+<tr>
+<td>EXTENDED_DYNAMIC_STATE2</td>
+<td><code>VK_EXT_extended_dynamic_state2</code> + feature bit</td>
+</tr>
+<tr>
+<td>MAINTENANCE5</td>
+<td><code>VK_KHR_maintenance5</code> +
+<code>VkPhysicalDeviceMaintenance5FeaturesKHR.maintenance5</code></td>
+</tr>
+</tbody>
+</table>
+<p>Device selection must filter candidates by API version
+<strong>and</strong> required features/extensions, not only device type.
+Request <code>VK_API_VERSION_1_3</code> (or
+<code>min(loader, 1.3)</code>), enable extensions explicitly, verify
+availability with <code>vkEnumerateDeviceExtensionProperties</code>, and
+define behavior for missing features (<code>MU_PANIC</code> at boot).
+<code>[SPEC][ENGINE]</code></p>
+<h3 id="f9-p2-apilayout-consistency-issues">F9 (P2) — API/layout
+consistency issues</h3>
+<ul>
+<li><code>[CODE]</code> <code>mu_vk/HEADER_DESIGN.md §4</code> and §6.3
+both <code>typedef struct surface</code> — duplicate definition; keep
+one declaration.</li>
+<li><code>Status</code> has no <code>SURFACE_LOST</code>,
+<code>TIMEOUT</code> / <code>NOT_READY</code>, <code>DEVICE_LOST</code>
+mapping; define how <code>VkResult</code> from
+acquire/submit/present/wait is reported. <code>[SPEC]</code></li>
+<li><code>frame_state</code> has <code>image_available</code> per frame
+slot and <code>swapchain_hot</code> has <code>render_finished</code> per
+image; document semaphore reuse and acquire timeout path.</li>
+<li><code>pass_desc</code> / <code>target_info</code> have no depth
+<code>StoreOp</code> or depth final layout; decide defaults and whether
+depth is always <code>STORE</code>. <code>[ENGINE]</code></li>
+<li><code>vertex_attr</code> / <code>vertex_stream</code>: validate
+format supports <code>VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT</code>, and
+<code>offset + format size &lt;= stride</code> when
+<code>VK_KHR_portability_subset</code> applies. <code>[SPEC]</code>
+(skill hard rule 12)</li>
+<li><code>ctx_shutdown</code> / <code>surface_destroy</code> /
+<code>target_destroy</code>: define idempotence, invalid-handle behavior
+and destroy order; check <code>vkDeviceWaitIdle</code> result and null
+handles after destroy. <code>[SPEC][ENGINE]</code></li>
+<li><code>[CODE]</code> <code>ctx</code> composition:
+<code>swapchain_state</code> hot arrays are inside <code>ctx</code>, but
+<code>ctx_hot</code> size, offsets and alignment static asserts are
+described, not concrete; ensure
+<code>sizeof(frame_state) % 64 == 0</code> and <code>offsetof</code>
+asserts are actually written in the header.</li>
+<li><code>image_desc</code> has mips/layers, but high-level upload is
+mip 0 / layer 0 only; state whether mip/layer upload is a future API or
+<code>buffer</code> upload path. <code>[ENGINE]</code></li>
+</ul>
+<hr />
+<h2 id="teach-why-these-matter-short">3. Teach: why these matter
+(short)</h2>
+<h3
+id="descriptor-updates-are-synchronization-not-just-memory-writes">3.1
+Descriptor updates are synchronization, not just memory writes</h3>
+<p>A descriptor set is a GPU-visible table. Updating a set that is still
+referenced by a pending command buffer is a data race. Three legal
+strategies exist: (1) one set per frame slot, update only after that
+slot’s submission completes; (2) <code>UPDATE_AFTER_BIND</code> with the
+exact per-type features and careful timing; (3) stall until the set is
+idle. The design currently describes the write side of (1) but writes
+all three sets, which is not safe. <code>[SPEC][GUIDE]</code></p>
+<h3 id="wsi-has-its-own-lifecycle-beyond-the-frame-fence">3.2 WSI has
+its own lifecycle beyond the frame fence</h3>
+<p><code>vkAcquireNextImageKHR</code> and <code>vkQueuePresentKHR</code>
+use binary semaphores, and presentation resources can still be in use
+after the render submit fence signals.
+<code>VK_EXT_swapchain_maintenance1</code> present fences give an
+explicit presentation completion point; without them, use the
+conservative retirement policy and never assume a frame fence proves
+present completion. <code>[SPEC][GUIDE]</code></p>
+<h3
+id="queue-family-ownership-is-separate-from-semaphore-dependencies">3.3
+Queue family ownership is separate from semaphore dependencies</h3>
+<p>A semaphore orders execution and makes prior writes visible; it does
+<strong>not</strong> change queue-family ownership. If a buffer/image is
+used on two different families, either create it concurrent or insert
+release (<code>src</code>) and acquire (<code>dst</code>) ownership
+barriers (and know the first-use rules). <code>[SPEC]</code></p>
+<h3 id="barriers-need-producer-and-consumer">3.4 Barriers need producer
+and consumer</h3>
+<p><code>vkCmdPipelineBarrier2</code> answers “which stage/access
+produced this, and which stage/access consumes it?”. A layout transition
+alone does not tell the driver that. Prefer explicit layer-owned
+stage/access types (or a compact barrier struct) over a silent global
+barrier; if full-flush is chosen, measure it and document it as a
+deliberate conservative API. <code>[SPEC][GUIDE]</code></p>
+<h3 id="feature-bitfields-must-map-to-real-enable-fields">3.5 Feature
+bitfields must map to real enable fields</h3>
+<p>The Vulkan 1.3 floor guarantees core APIs exist, but features must
+still be queried and enabled through
+<code>VkPhysicalDeviceFeatures2</code> / version feature structs, and
+extensions must be enabled and checked. <code>16bit_storage</code>,
+descriptor-indexing subfeatures and extension features are not all
+guaranteed by the version number alone. <code>[SPEC]</code></p>
+<h3 id="timeline-semaphores-are-monotonic-completion-counters">3.6
+Timeline semaphores are monotonic completion counters</h3>
+<p>Signal values must increase; wait values may repeat or already be
+satisfied; a CPU <code>vkGetSemaphoreCounterValue</code> snapshot is not
+an ownership proof. WSI binary semaphores cannot be replaced by timeline
+semaphores. <code>[SPEC][REF]</code></p>
+<hr />
+<h2 id="validation-test-plan-additions">4. Validation / test plan
+additions</h2>
+<p>Pass-3 tests at audit time: <code>t_boot</code>,
+<code>t_offscreen</code>, <code>t_leak</code>,
+<code>t_swapchain_policy</code>, <code>t_record_cost</code>,
+ring-overrun; validation layer absent in this sandbox. All additions
+below are accepted into pass 4 <code>DESIGN.md</code> §12. Add:</p>
+<ol type="1">
+<li><code>t_bindless_flush</code>: 3 frames in flight,
+bind/unbind/rebind between frames, validation + pixel check; catches
+F1.</li>
+<li><code>t_feature_gate</code>: enumerate candidates, verify default
+five features plus descriptor-indexing subfeatures/limits; report
+missing extension/feature by name.</li>
+<li><code>t_barrier_hazard</code>: offscreen compute/storage or
+transfer→sample hazards with validation; verify proxy stage/access
+mapping.</li>
+<li><code>t_upload</code>: upload before/during a frame, frame boundary
+visibility, staging wrap, device-idle shutdown.</li>
+<li><code>t_delete_queue</code>: destroy during recording, outside
+frame, dropped frame, growth at <code>frame_begin</code>, pool realloc
+with pending entries (token index test).</li>
+<li><code>t_swapchain_policy</code>: extent 0/minimized,
+<code>OUT_OF_DATE</code> vs <code>SUBOPTIMAL</code> acquire paths,
+<code>oldSwapchain</code> retirement, surface-lost status mapping.</li>
+<li><code>t_shutdown_idempotent</code>: double
+<code>ctx_shutdown</code>, destroy order, <code>VkResult</code>
+checks.</li>
+<li>Validation-layer run gate on a machine where
+<code>VK_LAYER_KHRONOS_validation</code> is installed; record G1–G6
+status. <code>[TOOL]</code></li>
+</ol>
+<hr />
+<h2 id="verification-gate-status-for-this-audit">5. Verification gate
+status for this audit</h2>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Gate</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G1 spec/object chain</td>
+<td>audit findings recorded above; no code changes yet</td>
+</tr>
+<tr>
+<td>G2 Validation layer</td>
+<td><strong>unverified</strong> — layer not installed in this
+sandbox</td>
+</tr>
+<tr>
+<td>G3 real display/GPU</td>
+<td><strong>unverified</strong> — only lavapipe; no display</td>
+</tr>
+<tr>
+<td>G4 golden pixels</td>
+<td>design only; tests not implemented</td>
+</tr>
+<tr>
+<td>G5 performance</td>
+<td>not measured; design stage</td>
+</tr>
+<tr>
+<td>G6 shutdown/leak</td>
+<td>design only; not implemented</td>
+</tr>
+</tbody>
+</table>
+<p>This is a design review; nothing is claimed as implemented or
+validated.</p>
+<hr />
+<h2 id="decisions-resolved-from-this-audit">6. Decisions resolved from
+this audit</h2>
+<p>The six design questions raised after the original audit were
+answered and folded into pass 4 (2026-12-23); no open decision
+remains:</p>
+<ol type="1">
+<li><strong>Bindless updates:</strong> per-slot dirty bitsets + counts,
+flush only <code>sets[slot]</code> after that slot’s wait, batched one
+<code>vkUpdateDescriptorSets</code> call per dirty slot, optional
+<code>bindless_flush</code> before first <code>pass_begin</code>;
+rejected global
+set/sparse-set/change-log/<code>UPDATE_AFTER_BIND</code>/per-entry
+calls.</li>
+<li><strong>Surface/init ordering:</strong> single
+<code>ctx_desc.create_surface</code> callback after instance before
+present queue/device selection, no surface handle; rejected two-phase
+init, public surface handles, assumed graphics presentation.</li>
+<li><strong>Swapchain present retirement:</strong> optional
+<code>VK_EXT_swapchain_maintenance1</code> present fences else
+<code>vkDeviceWaitIdle</code>; <code>oldSwapchain</code> replacement;
+zero extent suspends target and returns <code>NOT_READY</code>; rejected
+mandatory maintenance1/frame-fence inference/OUT_OF_DATE or 0x0 minimize
+handling.</li>
+<li><strong>Barrier API:</strong> compact arrays with layer-owned
+<code>Stage</code>/<code>Access</code> and layout mirror; rejected
+full-flush helpers, caller <code>oldLayout</code>, raw Vk structs.</li>
+<li><strong>Transfer/upload:</strong> region descriptor copied
+immediately into staging ring, recorded current/next frame on graphics
+queue; dedicated transfer queue reserved for future explicit transfers;
+rejected deferred source copy, immediate submit-stall,
+inside-frame-only, dedicated-queue upload.</li>
+<li><strong>Uniform/geometry rings:</strong> dynamic UBO offset +
+vertex/index ring binds in <code>cmd_draw</code>, all state changes
+counted (≤4/draw + pipeline bind on change); rejected bindless UBO
+slots, push-constants-only, global CPU-written UBO.</li>
+</ol>
+<p>Full rejected-option rationale for every decision lives in
+<code>DESIGN.md</code> §15b and <code>mu_vk/HEADER_DESIGN.md</code>
+§9–§9.2.</p>
+</body>
+</html>

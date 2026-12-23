@@ -1,0 +1,3 @@
+[submodule "external/mu_lib"]
+	path = external/mu_lib
+	url = git@github.com:Abhinavpatel00/mu_lib-.git
