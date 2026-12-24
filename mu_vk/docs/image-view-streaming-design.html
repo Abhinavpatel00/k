@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>mu_vk Deep Dive: Texture Streaming Slots &amp; Image View Architecture</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-alt: #f0f2f6;
+      --border: #dce1e9;
+      --text: #1b2230;
+      --muted: #5a6477;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --good: #15803d;
+      --good-soft: #f0fdf4;
+      --warn: #b45309;
+      --warn-soft: #fffbeb;
+      --bad: #b91c1c;
+      --bad-soft: #fef2f2;
+      --code-bg: #111622;
+      --code-text: #e6ecf5;
+      --code-dim: #7b8aa6;
+      --code-kw: #7cc4fa;
+      --code-type: #a5f3c8;
+      --code-num: #fcd34d;
+      --code-str: #fda4af;
+      --svg-bg: #f8fafc;
+      --svg-box: #ffffff;
+      --svg-stroke: #94a3b8;
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px rgba(15, 23, 42, 0.04);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0c1018;
+        --surface: #131926;
+        --surface-alt: #1a2233;
+        --border: #263147;
+        --text: #e5eaf3;
+        --muted: #93a1b8;
+        --accent: #60a5fa;
+        --accent-soft: #172541;
+        --good: #4ade80;
+        --good-soft: #0e281b;
+        --warn: #fbbf24;
+        --warn-soft: #2b2109;
+        --bad: #f87171;
+        --bad-soft: #2c1215;
+        --code-bg: #0a0d14;
+        --code-text: #e5eaf3;
+        --svg-bg: #0f1420;
+        --svg-box: #182032;
+        --svg-stroke: #475569;
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.25);
+      }
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      font-size: 16px;
+    }
+    .wrap {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 40px 24px 96px;
+    }
+    header {
+      margin-bottom: 36px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+    }
+    .eyebrow {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(28px, 4vw, 40px);
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 17px;
+      max-width: 760px;
+    }
+    nav.toc {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 24px 0 36px;
+      padding: 14px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+    }
+    nav.toc a {
+      text-decoration: none;
+      color: var(--text);
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 8px;
+      background: var(--surface-alt);
+    }
+    nav.toc a:hover {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    section {
+      margin-top: 48px;
+    }
+    h2 {
+      font-size: 26px;
+      letter-spacing: -0.015em;
+      margin: 0 0 14px;
+      padding-top: 8px;
+    }
+    h2 .num {
+      color: var(--accent);
+      margin-right: 8px;
+    }
+    h3 {
+      font-size: 19px;
+      margin: 28px 0 10px;
+      letter-spacing: -0.01em;
+    }
+    h4 {
+      font-size: 15px;
+      margin: 18px 0 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    p { margin: 10px 0 14px; }
+    ul, ol { margin: 8px 0 16px; padding-left: 22px; }
+    li { margin: 5px 0; }
+    code {
+      font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.87em;
+      background: var(--surface-alt);
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+    }
+    pre {
+      margin: 14px 0 18px;
+      padding: 16px 18px;
+      background: var(--code-bg);
+      color: var(--code-text);
+      border-radius: 12px;
+      overflow-x: auto;
+      font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.55;
+      border: 1px solid var(--border);
+    }
+    pre code {
+      background: none;
+      border: none;
+      padding: 0;
+      font-size: inherit;
+      color: inherit;
+    }
+    .kw { color: var(--code-kw); }
+    .ty { color: var(--code-type); }
+    .cm { color: var(--code-dim); font-style: italic; }
+    .nu { color: var(--code-num); }
+    .st { color: var(--code-str); }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+      margin: 18px 0;
+      box-shadow: var(--shadow);
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 16px;
+      margin: 16px 0;
+    }
+    .callout {
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin: 18px 0;
+      border-left: 4px solid var(--accent);
+      background: var(--accent-soft);
+    }
+    .callout.warn { border-left-color: var(--warn); background: var(--warn-soft); }
+    .callout.bad  { border-left-color: var(--bad);  background: var(--bad-soft); }
+    .callout.good { border-left-color: var(--good); background: var(--good-soft); }
+    .callout strong.title {
+      display: block;
+      font-size: 14px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+    }
+    .callout.warn strong.title { color: var(--warn); }
+    .callout.bad  strong.title { color: var(--bad); }
+    .callout.good strong.title { color: var(--good); }
+    .callout strong.title.info { color: var(--accent); }
+    figure {
+      margin: 22px 0;
+      padding: 16px;
+      background: var(--svg-bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow-x: auto;
+    }
+    figure svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      min-width: 680px;
+    }
+    figcaption {
+      margin-top: 10px;
+      font-size: 13px;
+      color: var(--muted);
+      text-align: center;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 18px 0;
+      font-size: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    th, td {
+      padding: 11px 13px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-alt);
+      font-size: 12.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      font-weight: 700;
+    }
+    tr:last-child td { border-bottom: none; }
+    .pill {
+      display: inline-block;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .pill.good { background: var(--good-soft); color: var(--good); }
+    .pill.warn { background: var(--warn-soft); color: var(--warn); }
+    .pill.bad  { background: var(--bad-soft);  color: var(--bad); }
+    .pill.info { background: var(--accent-soft); color: var(--accent); }
+    .pros-cons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: 12px;
+    }
+    @media (max-width: 640px) {
+      .pros-cons { grid-template-columns: 1fr; }
+    }
+    .pc-box {
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--surface-alt);
+      font-size: 14px;
+    }
+    .pc-box ul { margin: 6px 0 0; padding-left: 18px; }
+    .pc-box strong { font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .pc-box.pro strong { color: var(--good); }
+    .pc-box.con strong { color: var(--bad); }
+    .verdict {
+      margin-top: 40px;
+      padding: 24px 26px;
+      border-radius: 16px;
+      background: var(--surface);
+      border: 2px solid var(--accent);
+      box-shadow: var(--shadow);
+    }
+    footer {
+      margin-top: 48px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+    }
+    svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
+    svg .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <span class="eyebrow">mu_vk Design Deep Dive &middot; Round 2 Open Questions</span>
+      <h1>Texture Streaming Slots &amp; Image View Architecture</h1>
+      <p class="subtitle">
+        A first-principles Vulkan 1.3 guide to the two core architectural choices left in your redesign:
+        <strong>how a bindless shader index survives texture streaming</strong> (A1), and
+        <strong>how image views &amp; subresources work for compute-heavy passes like Hi-Z, bloom, and mipgen</strong> (A3).
+      </p>
+    </header>
+
+    <nav class="toc" aria-label="Contents">
+      <a href="#context">Context</a>
+      <a href="#streaming-problem">1. Streaming Problem</a>
+      <a href="#spec-trap">2. The UPDATE_AFTER_BIND Trap</a>
+      <a href="#streaming-strategies">3. Four Streaming Strategies</a>
+      <a href="#streaming-table">4. Streaming Comparison</a>
+      <a href="#views-problem">5. Why Image Views Exist</a>
+      <a href="#views-models">6. Three View Models</a>
+      <a href="#compute-reality">7. Hi-Z / Mipgen / SPD Reality</a>
+      <a href="#views-table">8. View Model Comparison</a>
+      <a href="#combinations">9. Best Combinations</a>
+    </nav>
+
+    <section id="context">
+      <p>
+        From Round 1 &amp; Round 2, you have already locked in the rest of your architecture:
+        a <strong>modern PC Vulkan 1.3</strong> bindless-first thin layer (RDNA2+ / RTX 20+ / Arc),
+        <strong>1 global descriptor set</strong> (<code>SAMPLED_IMAGE</code>, <code>STORAGE_IMAGE</code>, <code>SAMPLER</code>),
+        <strong>BDA for all buffers</strong>, <strong>pulled vertices even for 2D/UI</strong>,
+        <strong>128 B push constants</strong>, <strong><code>static inline</code> hot recording path</strong>,
+        a <strong>single graphics+compute queue for v1</strong> (prologue CB for uploads),
+        <strong><code>pipeline_reload</code></strong>, and <strong>no hardware mesh shaders</strong>.
+      </p>
+      <p>
+        Now only two intertwined questions remain — and both are about the same object: <strong>images and their descriptors</strong>.
+      </p>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PART 1: STREAMING -->
+    <!-- =================================================================== -->
+    <section id="streaming-problem">
+      <h2><span class="num">1.</span> The Texture Streaming Problem</h2>
+      <p>
+        In a GPU-driven bindless renderer, thousands of objects live in GPU memory and reference textures by integer index:
+      </p>
+<pre><code><span class="cm">// GPU-side buffer (e.g. 50,000 materials sitting in VRAM)</span>
+<span class="kw">struct</span> <span class="ty">MaterialData</span> {
+    <span class="ty">uint32_t</span> albedo_srv;    <span class="cm">// e.g. 42</span>
+    <span class="ty">uint32_t</span> normal_srv;    <span class="cm">// e.g. 43</span>
+    <span class="ty">uint32_t</span> rough_srv;     <span class="cm">// e.g. 44</span>
+    <span class="ty">uint32_t</span> sampler_id;    <span class="cm">// e.g. 0 (linear repeat aniso)</span>
+};</code></pre>
+      <p>
+        At startup, the engine loads a fast <strong>low-res mip tail</strong> (say 256&times;256 BC7) for a brick wall into <code>VkImage A</code> so the player sees the world instantly.
+        Three frames later, the streaming system finishes reading the <strong>2048&times;2048</strong> mip chain from disk into a newly allocated <code>VkImage B</code> (normal Vulkan images are immutable — you cannot grow <code>VkImage A</code> in place!).
+      </p>
+      <p>
+        Now you have a concrete problem: <strong>how do all 300 materials pointing at <code>42</code> start sampling <code>VkImage B</code> without stalling the GPU, without invalidating in-flight frames, and without adding CPU overhead?</strong>
+      </p>
+
+      <figure>
+        <svg viewBox="0 0 820 230" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Bindless indirection chain">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b"/>
+            </marker>
+            <marker id="arr-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#2563eb"/>
+            </marker>
+            <marker id="arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#16a34a"/>
+            </marker>
+          </defs>
+          <!-- Material buffer -->
+          <rect x="20" y="30" width="180" height="170" rx="10" fill="var(--svg-box)" stroke="var(--svg-stroke)" stroke-width="1.5"/>
+          <text x="110" y="54" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">GPU MaterialBuffer</text>
+          <rect x="34" y="68" width="152" height="32" rx="6" fill="var(--accent-soft)" stroke="#3b82f6" stroke-width="1"/>
+          <text x="110" y="88" text-anchor="middle" font-size="11" class="mono" fill="currentColor">mat[0].albedo = 42</text>
+          <rect x="34" y="108" width="152" height="32" rx="6" fill="var(--accent-soft)" stroke="#3b82f6" stroke-width="1"/>
+          <text x="110" y="128" text-anchor="middle" font-size="11" class="mono" fill="currentColor">mat[19].albedo = 42</text>
+          <rect x="34" y="148" width="152" height="32" rx="6" fill="var(--accent-soft)" stroke="#3b82f6" stroke-width="1"/>
+          <text x="110" y="168" text-anchor="middle" font-size="11" class="mono" fill="currentColor">mat[287].albedo = 42</text>
+
+          <!-- Arrows to descriptor heap -->
+          <path d="M 186 84 C 235 84, 235 110, 285 110" fill="none" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+          <path d="M 186 124 L 285 114" fill="none" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+          <path d="M 186 164 C 235 164, 235 122, 285 118" fill="none" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+
+          <!-- Descriptor Heap -->
+          <rect x="288" y="30" width="210" height="170" rx="10" fill="var(--svg-box)" stroke="var(--svg-stroke)" stroke-width="1.5"/>
+          <text x="393" y="54" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">Global Descriptor Set (binding 0)</text>
+          <rect x="304" y="68" width="178" height="26" rx="5" fill="var(--surface-alt)" stroke="var(--border)"/>
+          <text x="393" y="85" text-anchor="middle" font-size="11" class="mono" fill="var(--muted)">slot [41] -&gt; view X</text>
+          <rect x="304" y="100" width="178" height="30" rx="5" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8"/>
+          <text x="393" y="119" text-anchor="middle" font-size="11" font-weight="700" class="mono" fill="#1d4ed8">slot [42] -&gt; ??? (swap)</text>
+          <rect x="304" y="136" width="178" height="26" rx="5" fill="var(--surface-alt)" stroke="var(--border)"/>
+          <text x="393" y="153" text-anchor="middle" font-size="11" class="mono" fill="var(--muted)">slot [43] -&gt; normal</text>
+          <rect x="304" y="168" width="178" height="22" rx="5" fill="var(--surface-alt)" stroke="var(--border)"/>
+          <text x="393" y="183" text-anchor="middle" font-size="10.5" class="mono" fill="var(--muted)">slot [99] -&gt; (free or new)</text>
+
+          <!-- Old image -->
+          <rect x="572" y="34" width="224" height="70" rx="10" fill="var(--warn-soft)" stroke="#d97706" stroke-width="1.5"/>
+          <text x="684" y="59" text-anchor="middle" font-size="12" font-weight="700" fill="var(--warn)">VkImage A (old, 256&times;256)</text>
+          <text x="684" y="79" text-anchor="middle" font-size="11" class="mono" fill="currentColor">In-flight Frame N reads this!</text>
+          <text x="684" y="95" text-anchor="middle" font-size="10" fill="var(--muted)">Must stay alive until timeline N done</text>
+
+          <!-- New image -->
+          <rect x="572" y="124" width="224" height="72" rx="10" fill="var(--good-soft)" stroke="#16a34a" stroke-width="1.5"/>
+          <text x="684" y="149" text-anchor="middle" font-size="12" font-weight="700" fill="var(--good)">VkImage B (new, 2048&times;2048)</text>
+          <text x="684" y="169" text-anchor="middle" font-size="11" class="mono" fill="currentColor">Uploaded via prologue CB</text>
+          <text x="684" y="185" text-anchor="middle" font-size="10" fill="var(--muted)">Frame N+1 should sample this</text>
+
+          <!-- Arrows from slot 42 / 99 -->
+          <path d="M 482 110 C 520 110, 520 69, 569 69" fill="none" stroke="#d97706" stroke-width="1.8" stroke-dasharray="5,4" marker-end="url(#arr)"/>
+          <path d="M 482 120 C 520 120, 520 156, 569 156" fill="none" stroke="#16a34a" stroke-width="2" marker-end="url(#arr-green)"/>
+          <text x="526" y="60" text-anchor="middle" font-size="10" font-weight="700" fill="var(--warn)">Frame N</text>
+          <text x="526" y="171" text-anchor="middle" font-size="10" font-weight="700" fill="var(--good)">Frame N+1</text>
+        </svg>
+        <figcaption>Figure 1: Many materials can share one integer slot. When streaming upgrades 256&times;256 &rarr; 2048&times;2048, you either repoint <code>slot[42]</code> in place or point materials to a new <code>slot[99]</code>.</figcaption>
+      </figure>
+    </section>
+
+    <section id="spec-trap">
+      <h2><span class="num">2.</span> The <code>UPDATE_AFTER_BIND</code> Trap (Read This Carefully!)</h2>
+      <p>
+        Almost everyone — including many experienced Vulkan engineers — initially assumes that combining these two flags lets you freely overwrite slot <code>42</code> while Frame N is running:
+      </p>
+<pre><code>VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT
+| VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT
+| VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT</code></pre>
+
+      <div class="callout bad">
+        <strong class="title">What the Vulkan spec actually guarantees (VUID-vkUpdateDescriptorSets-None-03047)</strong>
+        <code>UPDATE_UNUSED_WHILE_PENDING</code> says you may update a descriptor slot while a command buffer using that set is in flight <strong>only if that command buffer does NOT dynamically access that slot</strong>!
+        <br /><br />
+        If Frame N draws a brick wall whose shader dynamically reads <code>g_textures[42]</code>, calling <code>vkUpdateDescriptorSets</code> to overwrite <code>slot[42]</code> from <code>VkImage A</code> to <code>VkImage B</code> while Frame N is still pending on the GPU is <strong>formally undefined behavior</strong> — even if you defer destroying <code>VkImage A</code>!
+      </div>
+
+      <p>
+        Why? Because the descriptor slot memory itself is 32–64 bytes in GPU VRAM (a texture descriptor struct containing base pointer, width, height, format, mip count, swizzle). If the CPU overwrites half of <code>slot[42]</code> while a shader wave on the GPU fetches it — or while the driver caches it — the wave can read a torn descriptor (e.g., <code>VkImage A</code>'s pointer with <code>VkImage B</code>'s dimensions &rarr; GPU page fault / hang!).
+      </p>
+      <p>
+        <strong>Practical PC hardware note:</strong> On AMD RDNA and NVIDIA, aligned <code>vkUpdateDescriptorSets</code> writes often <em>appear</em> to work for static textures because drivers sometimes copy or atomically store descriptor entries — until one day a torn descriptor causes a random <code>DEVICE_LOST</code> on a user's machine or trips Vulkan Validation Layers' synchronization checks.
+      </p>
+    </section>
+
+    <section id="streaming-strategies">
+      <h2><span class="num">3.</span> Four Real-World Streaming Strategies</h2>
+
+      <figure>
+        <svg viewBox="0 0 820 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="In-place repoint vs new-slot material patch timeline">
+          <!-- Row A: In-place repoint -->
+          <text x="20" y="28" font-size="12.5" font-weight="700" fill="var(--bad)">A. In-Place Repoint (slot 42 overwritten while Frame N pending)</text>
+          <line x1="20" y1="68" x2="800" y2="68" stroke="var(--border)" stroke-width="2"/>
+          <rect x="30" y="42" width="290" height="36" rx="7" fill="var(--warn-soft)" stroke="#d97706" stroke-width="1.5"/>
+          <text x="175" y="64" text-anchor="middle" font-size="11.5" font-weight="600" fill="currentColor">GPU executing Frame N (reads slot[42])</text>
+          <rect x="190" y="84" width="220" height="30" rx="6" fill="var(--bad-soft)" stroke="#dc2626" stroke-width="1.5"/>
+          <text x="300" y="103" text-anchor="middle" font-size="11" class="mono" fill="var(--bad)">CPU overwrites slot[42] = B!</text>
+          <rect x="440" y="42" width="330" height="36" rx="7" fill="var(--good-soft)" stroke="#16a34a" stroke-width="1.5"/>
+          <text x="605" y="64" text-anchor="middle" font-size="11.5" font-weight="600" fill="currentColor">GPU Frame N+1 (reads slot[42] = B)</text>
+          <!-- Overlap marker -->
+          <rect x="190" y="42" width="130" height="36" rx="4" fill="rgba(220,38,38,0.18)" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="4,3"/>
+          <text x="255" y="128" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--bad)">Spec race window</text>
+
+          <!-- Divider -->
+          <line x1="20" y1="148" x2="800" y2="148" stroke="var(--border)" stroke-width="1" stroke-dasharray="4,4"/>
+
+          <!-- Row B: New slot + buffer patch -->
+          <text x="20" y="175" font-size="12.5" font-weight="700" fill="var(--good)">B. New Slot + Buffer Patch (100% Vulkan-spec-legal, zero race)</text>
+          <line x1="20" y1="215" x2="800" y2="215" stroke="var(--border)" stroke-width="2"/>
+          <rect x="30" y="189" width="290" height="36" rx="7" fill="var(--warn-soft)" stroke="#d97706" stroke-width="1.5"/>
+          <text x="175" y="211" text-anchor="middle" font-size="11.5" font-weight="600" fill="currentColor">GPU Frame N (reads slot[42] = A)</text>
+          <rect x="140" y="231" width="190" height="30" rx="6" fill="var(--accent-soft)" stroke="#2563eb" stroke-width="1.5"/>
+          <text x="235" y="250" text-anchor="middle" font-size="10.5" class="mono" fill="var(--accent)">CPU writes UNUSED slot[99] = B</text>
+          <rect x="345" y="231" width="180" height="30" rx="6" fill="var(--good-soft)" stroke="#16a34a" stroke-width="1.5"/>
+          <text x="435" y="250" text-anchor="middle" font-size="10.5" class="mono" fill="var(--good)">Frame N+1 cb: patch mat=99</text>
+          <rect x="440" y="189" width="330" height="36" rx="7" fill="var(--good-soft)" stroke="#16a34a" stroke-width="1.5"/>
+          <text x="605" y="211" text-anchor="middle" font-size="11.5" font-weight="600" fill="currentColor">GPU Frame N+1 (reads slot[99] = B)</text>
+          <text x="665" y="250" text-anchor="middle" font-size="10.5" fill="var(--muted)">Retire slot[42] + Img A after Frame N completes</text>
+        </svg>
+        <figcaption>Figure 2: In-place repoint overlaps Frame N's read of <code>slot[42]</code> with the CPU write. Allocating <code>slot[99]</code> and patching the material buffer before Frame N+1 eliminates the race completely because <code>slot[99]</code> is genuinely unused during Frame N.</figcaption>
+      </figure>
+
+      <div class="card">
+        <h3>Strategy A &mdash; Auto-Bindless Image + <code>image_srv_repoint(slot, new_img)</code></h3>
+        <p>
+          Normal textures are auto-bound to a slot on <code>image_create</code>. When streaming upgrades a texture, you call <code>image_srv_repoint(ctx, slot, new_img)</code> which overwrites that descriptor entry and puts the old <code>VkImage</code> on the deferred-destroy queue.
+        </p>
+<pre><code><span class="cm">// Simple call site — materials never change!</span>
+<span class="ty">image</span> hi = create_2k_texture_and_upload(...);
+<span class="cm">// Wait: only spec-legal if no pending frame reads `old_slot`,</span>
+<span class="cm">// OR if you use 3 descriptor sets and update each slot after its fence!</span>
+image_srv_repoint(c, old_slot, hi);
+image_destroy_keep_slot(c, lo); <span class="cm">// retires VkImage A after timeline</span></code></pre>
+        <div class="pros-cons">
+          <div class="pc-box pro"><strong>Pros</strong><ul>
+            <li>Materials &amp; instance buffers never need patching.</li>
+            <li>Very small API surface for non-streaming textures.</li>
+            <li><strong>Spec-clean IF</strong> you keep 3 descriptor sets (each updated only after its own fence) instead of 1 set!</li>
+          </ul></div>
+          <div class="pc-box con"><strong>Cons</strong><ul>
+            <li>With <strong>1 global set</strong>, overwriting a live slot while Frame N reads it is a Vulkan spec race (UB).</li>
+            <li>With <strong>3 sets</strong>, you pay 3&times; dirty tracking and a 1–3 frame delay before all sets see the update (though for streaming textures, 1–3 frames is usually invisible).</li>
+          </ul></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Strategy B &mdash; Explicit Repointable Slot Handles (<code>srv_alloc</code> / <code>srv_write</code> / <code>srv_free</code>)</h3>
+        <p>
+          This is the D3D12 <code>ResourceDescriptorHeap</code> model: a texture's stable ID is a <strong>slot</strong>, completely separate from <code>VkImage</code>. You allocate the slot once, write the placeholder or low-res image into it, and later overwrite the slot when higher mips arrive.
+        </p>
+<pre><code><span class="ty">uint32_t</span> slot = srv_alloc(c);          <span class="cm">// points to magenta/white placeholder</span>
+srv_write(c, slot, lo_img, NULL);      <span class="cm">// Frame 1 renders 256&times;256</span>
+<span class="cm">// ... later, 2048&times;2048 finishes uploading ...</span>
+srv_write(c, slot, hi_img, NULL);      <span class="cm">// Same spec caveat as Strategy A with 1 set!</span>
+image_destroy(c, lo_img);              <span class="cm">// deferred until timeline completes</span></code></pre>
+        <div class="pros-cons">
+          <div class="pc-box pro"><strong>Pros</strong><ul>
+            <li>Clean logical separation: transient RTs never waste a descriptor slot.</li>
+            <li>Hot-reload &amp; streaming swap without touching GPU material buffers.</li>
+            <li>Can point multiple materials at a shared fallback/loading icon cleanly.</li>
+          </ul></div>
+          <div class="pc-box con"><strong>Cons</strong><ul>
+            <li>Same 1-set spec caveat as Strategy A if you overwrite a live slot mid-flight.</li>
+            <li>More boilerplate for every normal texture (<code>create</code> + <code>alloc</code> + <code>write</code>).</li>
+            <li>Easy to forget <code>srv_free</code> or destroy an <code>image</code> while a slot still points to it.</li>
+          </ul></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Strategy C &mdash; Pure Auto-Bindless Image + Patch <code>Material.slot</code> (100% Spec-Legal!)</h3>
+        <p>
+          Treat every descriptor slot as <strong>write-once until retired</strong>.
+          When <code>VkImage B</code> (2048&times;2048) finishes uploading, it automatically gets a <strong>fresh, previously unused</strong> slot (<code>99</code>).
+          Writing slot <code>99</code> while Frame N is executing is <strong>100% legal under <code>UPDATE_UNUSED_WHILE_PENDING</code></strong> because nothing in Frame N references <code>99</code>!
+        </p>
+        <p>
+          Then, at the start of Frame N+1 (via your prologue CB or a tiny compute/copy patch), you update the <code>uint32_t albedo_srv</code> field in your material buffer (usually 1–4 bytes per upgraded texture, and only for the few textures that finished streaming that frame!). Finally, you call <code>image_destroy(c, lo_img)</code>, which retires <code>VkImage A</code> <em>and</em> slot <code>42</code> together after Frame N finishes.
+        </p>
+<pre><code><span class="cm">// 1. Upload high-res into a NEW image (gets unused slot 99 -> 100% legal write!)</span>
+<span class="ty">image</span> hi;
+image_create(c, &amp;desc_2k, &amp;hi);
+<span class="ty">uint32_t</span> new_slot = image_srv(c, hi);   <span class="cm">// 99</span>
+
+<span class="cm">// 2. Wait for upload timeline, then in Frame N+1 prologue patch material(s)</span>
+<span class="cm">//    (typically a tiny buffer_upload of 4 bytes per material using this texture)</span>
+patch_material_srv(cmd, mat_id, new_slot);
+
+<span class="cm">// 3. Destroy old image — slot 42 &amp; VkImage A retire after Frame N completes!</span>
+image_destroy(c, lo);</code></pre>
+        <div class="pros-cons">
+          <div class="pc-box pro"><strong>Pros</strong><ul>
+            <li><strong>100% Vulkan-spec-legal</strong> with 1 global descriptor set — zero UB, zero validation errors.</li>
+            <li>Zero extra CPU tracking, zero manual unbind, zero forgotten-unbind bugs.</li>
+            <li>Frame N is guaranteed to see crisp, un-torn 256&times;256; Frame N+1 sees 2048&times;2048 atomically.</li>
+          </ul></div>
+          <div class="pc-box con"><strong>Cons</strong><ul>
+            <li>Your higher-level asset/material system must track which materials use a given texture ID (most engines already have this table anyway!).</li>
+            <li>Tiny CPU/staging copy (4 B per upgraded material) when a streaming load completes.</li>
+          </ul></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Strategy D &mdash; Sparse Resident Images (<code>VK_IMAGE_CREATE_SPARSE_RESIDENCY_BIT</code>)</h3>
+        <p>
+          How Doom Eternal and UE5 Virtual Texturing do it: you allocate <strong>one</strong> virtual 2048&times;2048 <code>VkImage</code> whose mip pages aren't backed by VRAM yet. Slot <code>42</code> never changes, <code>VkImageView</code> never changes, materials never change. Streaming binds/unbinds 64 KiB physical VRAM tiles to specific mips via <code>vkQueueBindSparse</code>.
+        </p>
+        <div class="pros-cons">
+          <div class="pc-box pro"><strong>Pros</strong><ul>
+            <li>Zero descriptor writes, zero material patches, true partial mip residency.</li>
+            <li>Saves massive VRAM on huge open worlds.</li>
+          </ul></div>
+          <div class="pc-box con"><strong>Cons</strong><ul>
+            <li>Huge implementation complexity (tile page tables, feedback buffers, sparse queues, mip-tail rules).</li>
+            <li>Driver support quirks and tile-alignment overhead. Overkill for a clean v1 layer.</li>
+          </ul></div>
+        </div>
+      </div>
+
+      <div class="callout good">
+        <strong class="title">Subtle insight that simplifies your entire design</strong>
+        Notice the irony of Strategy A: <strong>in-place repointing is only 100% Vulkan-spec-legal if you have 3 descriptor sets</strong> (updating each set after its own frame fence) <em>or</em> if you guarantee no pending frame reads that slot. With <strong>1 global descriptor set</strong>, <strong>Strategy C (write-once slot + patch material buffer)</strong> is the <em>only</em> zero-copy, non-sparse approach that is strictly race-free by the Vulkan specification!
+      </div>
+    </section>
+
+    <section id="streaming-table">
+      <h2><span class="num">4.</span> Streaming Strategy Comparison</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Strategy</th>
+            <th>API Calls / Texture</th>
+            <th>Spec-Legal w/ 1 Set?</th>
+            <th>Material Patch?</th>
+            <th>Streaming Cost</th>
+            <th>Complexity</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>A. Auto-bindless + repoint</strong></td>
+            <td>1 create (+ repoint on stream)</td>
+            <td><span class="pill bad">No (UB if in-flight)</span><br/><span class="pill good">Yes w/ 3 sets</span></td>
+            <td>No</td>
+            <td>1 descriptor write</td>
+            <td>Low</td>
+          </tr>
+          <tr>
+            <td><strong>B. Explicit <code>srv_alloc/write</code></strong></td>
+            <td>3 (img + alloc + write)</td>
+            <td><span class="pill bad">No (UB if in-flight)</span><br/><span class="pill good">Yes w/ 3 sets</span></td>
+            <td>No</td>
+            <td>1 descriptor write</td>
+            <td>Medium</td>
+          </tr>
+          <tr>
+            <td><strong>C. Auto-bindless + new slot</strong></td>
+            <td>1 create (auto slot)</td>
+            <td><span class="pill good">Yes (100% legal)</span></td>
+            <td>Yes (4 B/mat)</td>
+            <td>1 unused write + tiny buffer copy</td>
+            <td>Very Low (layer)<br/>Low (app)</td>
+          </tr>
+          <tr>
+            <td><strong>D. Sparse residency</strong></td>
+            <td>Complex virtual tile API</td>
+            <td><span class="pill good">Yes</span></td>
+            <td>No</td>
+            <td><code>vkQueueBindSparse</code></td>
+            <td>Very High</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        <em>Bonus note:</em> What if you use <strong>Strategy C</strong> AND still want a tiny helper for cases where the app <em>knows</em> nothing is in flight (like level load or pause-screen reload)? You can just destroy + create, or keep a single <code>srv_repoint_idle</code> helper for loading screens.
+      </p>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PART 2: IMAGE VIEWS -->
+    <!-- =================================================================== -->
+    <section id="views-problem">
+      <h2><span class="num">5.</span> Why Image Views Exist in Vulkan (Compute Passes!)</h2>
+      <p>
+        A <code>VkImage</code> is just raw VRAM bytes plus dimensions/format. A GPU <strong>never</strong> reads, writes, or renders directly to a <code>VkImage</code> — it always goes through a <strong><code>VkImageView</code></strong>, which acts as a typed "lens" describing:
+      </p>
+      <ul>
+        <li><strong>Which mips &amp; array layers</strong> are visible (e.g., mip 3 only, or cubemap face 2).</li>
+        <li><strong>Which aspect</strong> is visible (for <code>D24_S8</code> / <code>D32_S8</code>, Vulkan <em>forbids</em> sampling depth and stencil together — you must create a depth-only view and/or stencil-only view).</li>
+        <li><strong>Which format</strong> interprets the bytes (e.g., render to <code>R8G8B8A8_SRGB</code>, compute-write via an <code>R8G8B8A8_UNORM</code> view because sRGB cannot be a <code>STORAGE_IMAGE</code>!).</li>
+        <li><strong>Which dimensionality</strong> the shader sees (e.g., a 6-layer 2D image viewed as <code>CUBE</code> for lighting, or as <code>2D_ARRAY</code> for rendering faces one by one).</li>
+      </ul>
+
+      <figure>
+        <svg viewBox="0 0 820 245" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Hi-Z mip chain simultaneous SRV and UAV views">
+          <defs>
+            <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#2563eb"/>
+            </marker>
+            <marker id="arr2g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#16a34a"/>
+            </marker>
+          </defs>
+          <!-- Physical VkImage -->
+          <rect x="20" y="24" width="780" height="106" rx="12" fill="var(--svg-box)" stroke="var(--svg-stroke)" stroke-width="1.5"/>
+          <text x="40" y="48" font-size="12.5" font-weight="700" fill="currentColor">Single VkImage: Hi-Z Pyramid (R32_SFLOAT, 1024&times;1024, 11 mips)</text>
+
+          <!-- Mip boxes -->
+          <rect x="40"  y="62" width="128" height="54" rx="6" fill="var(--surface-alt)" stroke="var(--border)"/>
+          <text x="104" y="85" text-anchor="middle" font-size="11" font-weight="700" class="mono" fill="currentColor">mip 0</text>
+          <text x="104" y="102" text-anchor="middle" font-size="10" fill="var(--muted)">1024&times;1024 &middot; SRV</text>
+
+          <rect x="180" y="66" width="108" height="50" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8"/>
+          <text x="234" y="87" text-anchor="middle" font-size="11" font-weight="700" class="mono" fill="#1d4ed8">mip 1</text>
+          <text x="234" y="103" text-anchor="middle" font-size="10" fill="#1d4ed8">512&times;512 &middot; READ</text>
+
+          <rect x="300" y="70" width="96" height="46" rx="6" fill="var(--good-soft)" stroke="#16a34a" stroke-width="1.8"/>
+          <text x="348" y="90" text-anchor="middle" font-size="11" font-weight="700" class="mono" fill="var(--good)">mip 2</text>
+          <text x="348" y="106" text-anchor="middle" font-size="10" fill="var(--good)">256&times;256 &middot; WRITE</text>
+
+          <rect x="408" y="74" width="84" height="42" rx="6" fill="var(--surface-alt)" stroke="var(--border)"/>
+          <text x="450" y="93" text-anchor="middle" font-size="10.5" class="mono" fill="var(--muted)">mip 3</text>
+          <text x="450" y="107" text-anchor="middle" font-size="9.5" fill="var(--muted)">128&times;128</text>
+
+          <rect x="504" y="78" width="70" height="38" rx="6" fill="var(--surface-alt)" stroke="var(--border)"/>
+          <text x="539" y="101" text-anchor="middle" font-size="10.5" class="mono" fill="var(--muted)">mip 4</text>
+
+          <rect x="586" y="82" width="58" height="34" rx="6" fill="var(--surface-alt)" stroke="var(--border)"/>
+          <text x="615" y="103" text-anchor="middle" font-size="10" class="mono" fill="var(--muted)">mip 5</text>
+
+          <text x="678" y="103" text-anchor="middle" font-size="14" fill="var(--muted)">&bull;&bull;&bull;</text>
+
+          <rect x="710" y="88" width="66" height="28" rx="6" fill="var(--surface-alt)" stroke="var(--border)"/>
+          <text x="743" y="106" text-anchor="middle" font-size="10" class="mono" fill="var(--muted)">mip 10</text>
+
+          <!-- Compute dispatch -->
+          <rect x="190" y="160" width="210" height="62" rx="10" fill="var(--surface)" stroke="#6366f1" stroke-width="1.8"/>
+          <text x="295" y="184" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">Compute Pass: Downsample 1&rarr;2</text>
+          <text x="295" y="204" text-anchor="middle" font-size="10.5" class="mono" fill="var(--muted)">in_srv = mip1_view &middot; out_uav = mip2_view</text>
+
+          <path d="M 234 118 C 234 138, 250 144, 255 158" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr2)"/>
+          <path d="M 335 158 C 340 144, 348 138, 348 119" fill="none" stroke="#16a34a" stroke-width="2" marker-end="url(#arr2g)"/>
+
+          <!-- Layout note -->
+          <rect x="440" y="160" width="360" height="62" rx="10" fill="var(--accent-soft)" stroke="#3b82f6" stroke-width="1"/>
+          <text x="458" y="184" font-size="11.5" font-weight="700" fill="var(--accent)">Two simultaneous subresource states on ONE image:</text>
+          <text x="458" y="203" font-size="11" class="mono" fill="currentColor">mip 1: SHADER_READ_ONLY  |  mip 2: GENERAL</text>
+          <text x="458" y="216" font-size="10" fill="var(--muted)">(This is also why per-subresource layout tracking matters.)</text>
+        </svg>
+        <figcaption>Figure 3: Generating a Hi-Z pyramid or bloom chain requires reading mip <code>k</code> via an SRV view while simultaneously writing mip <code>k+1</code> via a UAV view on the exact same <code>VkImage</code>.</figcaption>
+      </figure>
+    </section>
+
+    <section id="views-models">
+      <h2><span class="num">6.</span> Three API Models for Images &amp; Views</h2>
+
+      <div class="card">
+        <h3>Model 1 &mdash; Explicit <code>image_view</code> Handle (Zero Hidden Cache)</h3>
+        <p>
+          Two clean objects matching Vulkan hardware 1:1:
+          <strong><code>image</code></strong> owns the VRAM allocation and layout mirror;
+          <strong><code>image_view</code></strong> owns a <code>VkImageView</code> and (if sampled/storage) its bindless slot(s).
+          <code>pass_desc</code> takes <code>image_view</code> directly.
+          To keep the 95% texture case effortless, <code>image_create</code> optionally outputs a default full-range view in the same call (or you create one explicitly).
+        </p>
+<pre><code><span class="cm">// Normal texture (1 call for both image + default view if out_view != NULL)</span>
+<span class="ty">image</span> img; <span class="ty">image_view</span> full_srv;
+image_create(c, &amp;tex_desc, &amp;img);
+image_view_create(c, &amp;(<span class="ty">image_view_desc</span>){ .img = img }, &amp;full_srv);
+<span class="ty">uint32_t</span> slot = image_view_srv(c, full_srv);
+
+<span class="cm">// Hi-Z pyramid: explicit per-mip UAV views created ONCE at boot/resize</span>
+<span class="ty">image</span> hiz;
+<span class="ty">image_view</span> hiz_uavs[<span class="nu">11</span>];
+image_create(c, &amp;hiz_desc, &amp;hiz);
+<span class="kw">for</span> (<span class="ty">uint32_t</span> m = <span class="nu">0</span>; m &lt; <span class="nu">11</span>; ++m) {
+    image_view_create(c, &amp;(<span class="ty">image_view_desc</span>){
+        .img = hiz, .base_mip = m, .mip_count = <span class="nu">1</span>, .usage = IMAGE_USAGE_STORAGE
+    }, &amp;hiz_uavs[m]);
+}
+
+<span class="cm">// Zero lookup cost at record time — pass_begin reads VkImageView directly!</span>
+pass_begin(cmd, &amp;(<span class="ty">pass_desc</span>){ .colors = {{ .view = color_view }} });</code></pre>
+        <div class="pros-cons">
+          <div class="pc-box pro"><strong>Pros</strong><ul>
+            <li><strong>True zero hidden overhead</strong>: no internal hash map, no lookup in <code>pass_begin</code>, no surprise <code>vkCreateImageView</code> inside a frame.</li>
+            <li>One uniform concept handles SRV, UAV, RTV, DSV, depth-only, stencil-only, SRGB/UNORM alias, and cubemap faces.</li>
+            <li>Matches Vulkan lifetimes honestly — zero magic.</li>
+          </ul></div>
+          <div class="pc-box con"><strong>Cons</strong><ul>
+            <li>Slightly more handles to hold/destroy (e.g., an RT you both render to and sample has <code>image</code> + <code>image_view</code>).</li>
+            <li>You have to destroy sub-views before (or with) the owning <code>image</code>.</li>
+          </ul></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Model 2 &mdash; Auto-Bindless <code>image</code> + Hidden Cached Views + Optional Sub-Views</h3>
+        <p>
+          This is what your pass-6 header currently implements. An <code>image</code> owns its default <code>VkImageView</code> and auto-allocates its default SRV/UAV slot(s). For rendering to a specific mip/layer/format in <code>pass_desc</code>, the caller just writes <code>.img = hiz, .mip = 3, .layer = 0</code> — and <code>mu_vk_impl.cpp</code> looks up or lazily creates a cached <code>VkImageView</code> in an internal cache keyed by <code>(image, mip, layer, format, aspect)</code>. For compute sub-views, you still call <code>image_view_create</code>.
+        </p>
+<pre><code><span class="cm">// Normal texture / RT: only 1 handle!</span>
+<span class="ty">image</span> gbuffer;
+image_create(c, &amp;gb_desc, &amp;gbuffer);
+<span class="ty">uint32_t</span> srv = image_srv(c, gbuffer);
+pass_begin(cmd, &amp;(<span class="ty">pass_desc</span>){ .colors = {{ .img = gbuffer }} });
+
+<span class="cm">// Mip 3 render target: convenient, but hides a view-cache lookup inside pass_begin</span>
+pass_begin(cmd, &amp;(<span class="ty">pass_desc</span>){ .colors = {{ .img = bloom, .mip = <span class="nu">3</span> }} });
+
+<span class="cm">// Hi-Z compute UAVs: STILL needs image_view_create!</span>
+image_view_create(c, &amp;(<span class="ty">image_view_desc</span>){ .img = hiz, .base_mip = m, .mip_count = <span class="nu">1</span> }, &amp;hiz_uavs[m]);</code></pre>
+        <div class="pros-cons">
+          <div class="pc-box pro"><strong>Pros</strong><ul>
+            <li>Shortest code for common full-image textures and G-buffers (1 handle instead of 2).</li>
+            <li>Hard to accidentally leak a default descriptor slot.</li>
+          </ul></div>
+          <div class="pc-box con"><strong>Cons</strong><ul>
+            <li><strong>Two overlapping concepts</strong>: <code>pass_desc</code> has both <code>img</code>+<code>mip</code>+<code>layer</code>+<code>view_format</code> AND <code>view</code>.</li>
+            <li>Requires an internal <code>VkImageView</code> hash cache (lookup per attachment in <code>pass_begin</code>, lazy <code>vkCreateImageView</code> inside a frame on cache miss, invalidation on <code>image_destroy</code>).</li>
+            <li>Burns a bindless SRV slot for transient RTs that are only ever rendered to or blitted.</li>
+          </ul></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Model 3 &mdash; Pure <code>image</code> Handles Only (Everything Auto-Generated)</h3>
+        <p>
+          Never expose <code>image_view</code> at all; ask for a descriptor slot with <code>image_mip_uav(c, img, mip)</code> or <code>image_depth_srv(c, img)</code> and let the layer allocate and cache everything behind the scenes.
+        </p>
+        <div class="pros-cons">
+          <div class="pc-box pro"><strong>Pros</strong><ul>
+            <li>Smallest public handle list (only <code>image</code>).</li>
+          </ul></div>
+          <div class="pc-box con"><strong>Cons</strong><ul>
+            <li>Biggest hidden cache &amp; descriptor-pool complexity inside the layer.</li>
+            <li>Poor fit for your "zero hidden overhead / thin explicit layer" goal; awkward for format aliases, custom aspect, and cube vs 2D-array reinterpretation.</li>
+          </ul></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="compute-reality">
+      <h2><span class="num">7.</span> Real-World PC Compute Tip: Hi-Z, Bloom &amp; AMD SPD</h2>
+      <p>
+        One huge practical detail for your compute-heavy PC passes:
+      </p>
+      <div class="grid-2">
+        <div class="card" style="margin:0;">
+          <h4>Reading mips (SRV)</h4>
+          <p>
+            You almost <strong>never</strong> need 11 separate SRV views for a mip pyramid.
+            One single full-pyramid SRV lets HLSL/Slang read any mip directly via:
+          </p>
+<pre style="margin-bottom:0;"><code><span class="cm">// One SRV slot for ALL 11 mips!</span>
+<span class="ty">float</span> d = hiz_tex.Load(<span class="ty">int3</span>(px, py, mip));
+<span class="ty">float</span> s = hiz_tex.SampleLevel(samp, uv, mip);</code></pre>
+        </div>
+        <div class="card" style="margin:0;">
+          <h4>Writing mips (UAV)</h4>
+          <p>
+            HLSL/Slang <code>RWTexture2D</code> <strong>cannot</strong> index a mip level at runtime — each mip needs its own 1-mip <code>VkImageView</code> UAV slot. Pass a tiny array of UAV indices via push constants or BDA:
+          </p>
+<pre style="margin-bottom:0;"><code><span class="cm">// Push constant or BDA struct for AMD SPD</span>
+<span class="ty">uint32_t</span> uav_slots[<span class="nu">12</span>]; <span class="cm">// 1 view per mip</span>
+g_rw[uav_slots[mip]][px] = reduced;</code></pre>
+        </div>
+      </div>
+      <p style="margin-top:16px;">
+        <strong>Performance takeaway:</strong> On a 1080p/4K frame, creating 11 <code>VkImageView</code>s happens <strong>only once at boot or window resize</strong> (a few microseconds total). At record time, an explicit <code>image_view</code> handle is literally one flat-array index lookup into <code>image_views</code> (~1 ns, branchless, zero hash table).
+      </p>
+      <p>
+        Meanwhile, in Model 2, even if you only use <code>pass_desc</code> for full-image rendering, every engineer reading <code>mu_vk_impl.cpp</code> still has to maintain and debug the hidden <code>VkImageView</code> cache just in case someone sets <code>.mip = 2</code>.
+      </p>
+    </section>
+
+    <section id="views-table">
+      <h2><span class="num">8.</span> Image View Model Comparison</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Dimension</th>
+            <th>Model 1: Explicit <code>image_view</code></th>
+            <th>Model 2: Auto-bindless + Cache + Sub-views</th>
+            <th>Model 3: Pure <code>image</code> Only</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Hidden view cache in impl?</strong></td>
+            <td><span class="pill good">None</span></td>
+            <td><span class="pill warn">Yes (hash/table)</span></td>
+            <td><span class="pill bad">Yes (large, complex)</span></td>
+          </tr>
+          <tr>
+            <td><strong><code>pass_begin</code> CPU cost</strong></td>
+            <td><span class="pill good">Array index (~1 ns)</span></td>
+            <td><span class="pill warn">Cache lookup + branch</span></td>
+            <td><span class="pill bad">Cache lookup + alloc</span></td>
+          </tr>
+          <tr>
+            <td><strong>API clarity / honesty</strong></td>
+            <td><span class="pill good">1:1 with Vulkan</span></td>
+            <td><span class="pill warn">Two overlapping paths</span></td>
+            <td><span class="pill warn">Hides view lifetime</span></td>
+          </tr>
+          <tr>
+            <td><strong>Setup lines for simple RT/tex</strong></td>
+            <td>2 (or 1 w/ optional out-view)</td>
+            <td><span class="pill good">1</span></td>
+            <td><span class="pill good">1</span></td>
+          </tr>
+          <tr>
+            <td><strong>Hi-Z / Bloom / SPD / D24_S8 / sRGB-alias</strong></td>
+            <td><span class="pill good">Uniform, zero special cases</span></td>
+            <td>Uses <code>image_view</code> anyway</td>
+            <td><span class="pill bad">Awkward special APIs</span></td>
+          </tr>
+          <tr>
+            <td><strong>Wasted descriptor slots on scratch RTs?</strong></td>
+            <td><span class="pill good">None (only views w/ SRV/UAV)</span></td>
+            <td><span class="pill warn">Auto-allocates on create</span></td>
+            <td><span class="pill warn">Hidden lazy alloc</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="combinations">
+      <h2><span class="num">9.</span> The Best Combinations (Pick Yours!)</h2>
+      <div class="verdict">
+        <p style="margin-top:0;">
+          Given your stated goals — <strong>modern PC bindless, zero hidden performance cost, simple &amp; honest API, GPU-driven + compute-heavy + streaming</strong> — here are the two cleanest coherent architectures:
+        </p>
+
+        <h3>Combo 1 &mdash; Maximum Purity, Zero Hidden State, 100% Spec-Legal (My #1 Pick for You)</h3>
+        <ul>
+          <li><strong>Streaming (A1):</strong> <strong>Strategy C</strong> &mdash; descriptor slots are write-once until retired. Upgrading a texture creates a new image+view (gets a fresh unused slot, <strong>100% legal with 1 global <code>UPDATE_AFTER_BIND</code> set</strong>), patches the 4-byte material slot via your prologue CB, and destroys the old image+view on the timeline retire clock.</li>
+          <li><strong>Views (A3):</strong> <strong>Model 1</strong> &mdash; explicit <code>image_view</code> handle (no hidden view cache anywhere in <code>mu_vk_impl.cpp</code>). Add a convenience helper (or optional <code>image_view *out_default_view</code>) so normal textures stay 1–2 lines, while Hi-Z/bloom/depth-only/sRGB-alias stay completely explicit and zero-cost at record time.</li>
+        </ul>
+
+        <h3>Combo 2 &mdash; Fewest Handles, In-Place Streaming Repoint</h3>
+        <ul>
+          <li><strong>Streaming (A1):</strong> <strong>Strategy A</strong> &mdash; auto-bindless <code>image</code> + <code>image_srv_repoint(slot, new_img)</code>. To make in-place repointing <strong>100% Vulkan-spec-legal</strong>, switch back from 1 global descriptor set to <strong>3 per-frame descriptor sets</strong> (each updated only after its own slot's timeline wait).</li>
+          <li><strong>Views (A3):</strong> <strong>Model 2</strong> &mdash; auto-bindless <code>image</code> + cached <code>(mip, layer, format)</code> views in <code>pass_begin</code> + explicit <code>image_view</code> for compute sub-views.</li>
+        </ul>
+
+        <p style="margin-bottom:0; color:var(--muted); font-size:14.5px;">
+          <strong>One-line rule of thumb:</strong> If you want <strong>1 global descriptor set + zero hidden caches + 100% validation-clean streaming</strong>, pick <strong>Combo 1</strong>. If you value <strong>never patching material buffers on stream + 1 handle for simple textures</strong> more than keeping 1 set, pick <strong>Combo 2</strong> (with 3 sets).
+        </p>
+      </div>
+    </section>
+
+    <footer>
+      Generated for <code>mu_vk</code> redesign interview (Round 2: A1 &amp; A3). Open this file directly in any browser &mdash; self-contained, zero external assets, supports light and dark mode.
+    </footer>
+  </div>
+</body>
+</html>

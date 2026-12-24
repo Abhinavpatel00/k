@@ -1,0 +1,1111 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc 3.11" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>mu_vk Guide</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      white-space: pre-wrap;
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      border: none;
+      border-top: 1px solid #1a1a1a;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: 1.5em;}
+    div.column{flex: auto;}
+    @media screen {
+    div.columns{gap: min(4vw, 1.5em);}
+    div.column{overflow-x: auto;}
+    }
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+  </style>
+
+<style>
+  :root { --bg:#0f1115; --fg:#e6e6e6; --muted:#9aa4b2; --acc:#6ea8fe; --code:#171a21; --line:#262b36; }
+  html { background: var(--bg); }
+  body { background: var(--bg); color: var(--fg); max-width: 60rem; margin: 0 auto;
+         padding: 2.5rem 1.5rem 6rem; font: 16px/1.65 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h1,h2,h3,h4 { line-height:1.25; margin-top:2.2rem; }
+  h1 { font-size:2rem; border-bottom:1px solid var(--line); padding-bottom:.4rem; }
+  h2 { font-size:1.45rem; border-bottom:1px solid var(--line); padding-bottom:.25rem; color:#cfe1ff; }
+  h3 { font-size:1.15rem; color:#bcd0f0; }
+  a { color: var(--acc); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code { background: var(--code); padding: .12em .35em; border-radius: 4px; font-size: .92em; }
+  pre { background: var(--code); border:1px solid var(--line); border-radius:8px; padding:1rem; overflow:auto; }
+  pre code { background:none; padding:0; font-size:.88em; }
+  pre.mermaid { background:#141821; border:1px solid var(--line); }
+  table { border-collapse: collapse; width:100%; margin:1rem 0; }
+  th, td { border:1px solid var(--line); padding:.45rem .7rem; text-align:left; vertical-align:top; }
+  th { background:#1a1f2a; }
+  blockquote { border-left:3px solid var(--acc); margin-left:0; padding-left:1rem; color:var(--muted); }
+  hr { border:none; border-top:1px solid var(--line); margin:2rem 0; }
+  #TOC { background:#141821; border:1px solid var(--line); border-radius:10px; padding:.8rem 1.2rem; margin:1.5rem 0 2.5rem; }
+  #TOC ul { margin:.2rem 0; padding-left:1.1rem; }
+  #TOC > ul { padding-left:0; list-style:none; }
+  #TOC a { color:#9fc4ff; }
+  nav#TOC::before { content:"Contents"; display:block; font-weight:600; margin-bottom:.4rem; color:var(--muted); letter-spacing:.05em; text-transform:uppercase; font-size:.78rem; }
+</style>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({ startOnLoad: true, theme: 'dark', securityLevel: 'loose' });
+</script>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">mu_vk Guide</h1>
+</header>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a
+href="#the-mu_vk-mental-model-building-desktop-games-on-a-thin-vulkan-13-layer"
+id="toc-the-mu_vk-mental-model-building-desktop-games-on-a-thin-vulkan-13-layer">The
+<code>mu_vk</code> Mental Model: Building Desktop Games on a Thin Vulkan
+1.3 Layer</a>
+<ul>
+<li><a href="#1-the-big-idea-what-mu_vk-removes-vs-what-it-keeps"
+id="toc-1-the-big-idea-what-mu_vk-removes-vs-what-it-keeps">1. The Big
+Idea: What <code>mu_vk</code> Removes vs What It Keeps</a>
+<ul>
+<li><a href="#the-core-mental-model-in-one-sentence"
+id="toc-the-core-mental-model-in-one-sentence">The core mental model in
+one sentence</a></li>
+</ul></li>
+<li><a href="#2-why-every-major-design-choice-exists"
+id="toc-2-why-every-major-design-choice-exists">2. Why Every Major
+Design Choice Exists</a>
+<ul>
+<li><a href="#21-why-ctx-is-transparent-and-stack-allocated"
+id="toc-21-why-ctx-is-transparent-and-stack-allocated">2.1 Why
+<code>Ctx</code> is transparent and stack-allocated</a></li>
+<li><a
+href="#22-why-sticky-errors--handle-returns--auto-reap-no-if-pyramids"
+id="toc-22-why-sticky-errors--handle-returns--auto-reap-no-if-pyramids">2.2
+Why sticky errors + handle returns + auto-reap (no <code>if</code>
+pyramids)</a></li>
+<li><a href="#23-why-shader-not-program"
+id="toc-23-why-shader-not-program">2.3 Why <code>Shader</code> (not
+<code>Program</code>)</a></li>
+<li><a href="#24-why-two-descriptor-sets-set-0--set-1-not-one"
+id="toc-24-why-two-descriptor-sets-set-0--set-1-not-one">2.4 Why
+<strong>two</strong> descriptor sets (<code>set 0</code> +
+<code>set 1</code>), not one</a></li>
+<li><a
+href="#25-why-uniform_push-reserves-a-fixed-tail-window-kframeubowindowbytes"
+id="toc-25-why-uniform_push-reserves-a-fixed-tail-window-kframeubowindowbytes">2.5
+Why <code>uniform_push</code> reserves a fixed tail window
+(<code>kFrameUboWindowBytes</code>)</a></li>
+<li><a href="#26-why-pulled-vertices-via-bda-no-hardware-vertex-input"
+id="toc-26-why-pulled-vertices-via-bda-no-hardware-vertex-input">2.6 Why
+pulled vertices via BDA (no hardware vertex input)</a></li>
+<li><a
+href="#27-why-image-and-imageview-are-separate-zero-hidden-view-cache"
+id="toc-27-why-image-and-imageview-are-separate-zero-hidden-view-cache">2.7
+Why <code>Image</code> and <code>ImageView</code> are separate (zero
+hidden view cache)</a></li>
+<li><a
+href="#28-why-write-once-bindless-slots-until-retired-hitch-free-streaming"
+id="toc-28-why-write-once-bindless-slots-until-retired-hitch-free-streaming">2.8
+Why write-once bindless slots until retired (hitch-free
+streaming)</a></li>
+<li><a
+href="#29-why-frame_beginctx-view--frame_endctx-and-auto-heal-swapchain"
+id="toc-29-why-frame_beginctx-view--frame_endctx-and-auto-heal-swapchain">2.9
+Why <code>frame_begin(ctx, &amp;view)</code> +
+<code>frame_end(ctx)</code> (and auto-heal swapchain)</a></li>
+<li><a href="#210-coordinate-system--reverse-z-depth-dont-get-culled"
+id="toc-210-coordinate-system--reverse-z-depth-dont-get-culled">2.10
+Coordinate system &amp; reverse-Z depth (don't get culled!)</a></li>
+<li><a href="#211-why-mu_platform-is-separate-from-mu_vk"
+id="toc-211-why-mu_platform-is-separate-from-mu_vk">2.11 Why
+<code>mu_platform</code> is separate from <code>mu_vk</code></a></li>
+</ul></li>
+<li><a href="#3-memory--upload-strategy-picking-the-right-path"
+id="toc-3-memory--upload-strategy-picking-the-right-path">3. Memory
+&amp; Upload Strategy: Picking the Right Path</a></li>
+<li><a href="#4-the-lifecycle-of-a-frame"
+id="toc-4-the-lifecycle-of-a-frame">4. The Lifecycle of a Frame</a></li>
+<li><a href="#5-recipes-for-any-desktop-game"
+id="toc-5-recipes-for-any-desktop-game">5. Recipes for Any Desktop
+Game</a>
+<ul>
+<li><a href="#recipe-a--2d-game--ui--particle-engine-sprite-batching"
+id="toc-recipe-a--2d-game--ui--particle-engine-sprite-batching">Recipe A
+— 2D Game / UI / Particle Engine (Sprite Batching)</a></li>
+<li><a href="#recipe-b--loading-textures--samplers-bindless"
+id="toc-recipe-b--loading-textures--samplers-bindless">Recipe B —
+Loading Textures &amp; Samplers (Bindless)</a></li>
+<li><a
+href="#recipe-c--3d-game-depth-buffer-reverse-z-indexed-meshes-materials"
+id="toc-recipe-c--3d-game-depth-buffer-reverse-z-indexed-meshes-materials">Recipe
+C — 3D Game (Depth Buffer, Reverse-Z, Indexed Meshes,
+Materials)</a></li>
+<li><a href="#recipe-d--multi-pass-post-processing--deferred--shadows"
+id="toc-recipe-d--multi-pass-post-processing--deferred--shadows">Recipe
+D — Multi-Pass Post-Processing / Deferred / Shadows</a></li>
+<li><a
+href="#recipe-e--gpu-driven-rendering-compute-cull--indirect-draw"
+id="toc-recipe-e--gpu-driven-rendering-compute-cull--indirect-draw">Recipe
+E — GPU-Driven Rendering (Compute Cull + Indirect Draw)</a></li>
+<li><a href="#recipe-f--live-shader-reload--pipeline-cache"
+id="toc-recipe-f--live-shader-reload--pipeline-cache">Recipe F — Live
+Shader Reload &amp; Pipeline Cache</a></li>
+<li><a href="#recipe-g--gpu-profiling-with-timestamp-queries"
+id="toc-recipe-g--gpu-profiling-with-timestamp-queries">Recipe G — GPU
+Profiling with Timestamp Queries</a></li>
+<li><a href="#recipe-h--input--game-feel-muinputstate"
+id="toc-recipe-h--input--game-feel-muinputstate">Recipe H — Input &amp;
+Game Feel (<code>MuInputState</code>)</a></li>
+</ul></li>
+<li><a href="#6-rules--pitfalls-checklist"
+id="toc-6-rules--pitfalls-checklist">6. Rules &amp; Pitfalls
+Checklist</a></li>
+<li><a href="#7-quick-reference-current-implementation-boundaries"
+id="toc-7-quick-reference-current-implementation-boundaries">7. Quick
+Reference: Current Implementation Boundaries</a></li>
+</ul></li>
+</ul>
+</nav>
+<h1
+id="the-mu_vk-mental-model-building-desktop-games-on-a-thin-vulkan-13-layer">The
+<code>mu_vk</code> Mental Model: Building Desktop Games on a Thin Vulkan
+1.3 Layer</h1>
+<p>This guide explains how <strong><code>mu_vk</code> +
+<code>mu_platform</code> + <code>mu_lib</code></strong> fit together,
+the mental model behind every API choice, why things are shaped the way
+they are, and how to build any kind of desktop game with it — from a 2D
+sprite arena to a GPU-driven 3D renderer.</p>
+<p>Authoritative files in this repo:</p>
+<ul>
+<li>Public GPU API: <a href="mu_vk/mu_vk.h">mu_vk/mu_vk.h</a></li>
+<li>Implementation: <a
+href="mu_vk/mu_vk_impl.cpp">mu_vk/mu_vk_impl.cpp</a></li>
+<li>Platform &amp; input seam: <a
+href="mu_vk/mu_platform.h">mu_vk/mu_platform.h</a>, <a
+href="mu_vk/mu_platform_glfw.c">mu_vk/mu_platform_glfw.c</a></li>
+<li>Examples: <a href="triangle.c">triangle.c</a>, <a
+href="game.c">game.c</a></li>
+<li>Build: <a href="Makefile">Makefile</a></li>
+<li>Design notes: <a href="DESIGN.md">DESIGN.md</a>, <a
+href="mu_vk/HEADER_DESIGN.md">mu_vk/HEADER_DESIGN.md</a></li>
+</ul>
+<hr />
+<h2 id="1-the-big-idea-what-mu_vk-removes-vs-what-it-keeps">1. The Big
+Idea: What <code>mu_vk</code> Removes vs What It Keeps</h2>
+<p>Classic Vulkan makes you fight two different battles at the same
+time:</p>
+<ol type="1">
+<li><strong>Ceremony &amp; lifetime traps</strong> — instance/device
+setup, feature chains, swapchain churn, descriptor pool math, destroying
+objects while the GPU is still reading them, managing hidden
+caches.</li>
+<li><strong>Real GPU architecture</strong> — synchronization, memory
+locality, shader data layout, render passes, culling, batching.</li>
+</ol>
+<p><code>mu_vk</code> <strong>deletes #1</strong> and <strong>keeps #2
+visible and cheap</strong>.</p>
+<pre class="mermaid">flowchart TB
+    App["Your Game (C or C++)"]
+    Plat["mu_platform.h\n(window, surface, resize, MuInputState)"]
+    MuLib["external/mu_lib\n(mu_files, mu_input, mu_handle_pool, mu_deferred_free, mu_id_pool)"]
+    MuVk["mu_vk.h\n(handles, rings, bindless heap, passes, inline cmd_*)"]
+    Impl["mu_vk_impl.cpp\n(volk + VMA, private C++17 TU)"]
+    GPU["Vulkan 1.3 GPU\n(RDNA2+ / RTX 20+ / Arc)"]
+
+    App --> Plat
+    App --> MuLib
+    App --> MuVk
+    Plat --> MuVk
+    MuVk --> Impl
+    Impl --> GPU</pre>
+<h3 id="the-core-mental-model-in-one-sentence">The core mental model in
+one sentence</h3>
+<blockquote>
+<p><strong>You have 1 device queue, 3 frames in flight, 2 global
+descriptor sets bound for you, 3 wrapping rings, 128 bytes of push
+constants, raw 64-bit GPU buffer pointers (BDA), integer slots for
+textures/samplers, and explicit <code>ImageView</code>s.</strong></p>
+</blockquote>
+<p>Everything in the API flows from those seven facts.</p>
+<hr />
+<h2 id="2-why-every-major-design-choice-exists">2. Why Every Major
+Design Choice Exists</h2>
+<h3 id="21-why-ctx-is-transparent-and-stack-allocated">2.1 Why
+<code>Ctx</code> is transparent and stack-allocated</h3>
+<p><code>Ctx</code> is a normal struct in <a
+href="mu_vk/mu_vk.h">mu_vk.h</a> with 64-byte-aligned hot lanes
+(<code>CtxHot</code>, <code>FrameState[3]</code>,
+<code>SwapchainState</code>).</p>
+<ul>
+<li><strong>No opaque heap handle / pImpl indirection:</strong> hot
+recording calls (<code>cmd_draw</code>, <code>buffer_address</code>,
+<code>image_view_srv</code>) resolve directly inside the caller's
+TU.</li>
+<li><strong>No <code>-lvulkan</code> dependency:</strong>
+<code>volk</code> loads every Vulkan function pointer at
+<code>init_ctx</code>, populating <code>CmdFnTable</code>
+(<code>cmd-&gt;fn</code>). Hot recording helpers are
+<code>static inline</code> calls straight through
+<code>cmd-&gt;fn-&gt;*</code>.</li>
+<li><strong>Single-threaded recording:</strong> all recording state
+lives on <code>Cmd</code> (one per frame slot), so there are zero
+mutexes or atomics on the render path.</li>
+</ul>
+<h3
+id="22-why-sticky-errors--handle-returns--auto-reap-no-if-pyramids">2.2
+Why sticky errors + handle returns + auto-reap (no <code>if</code>
+pyramids)</h3>
+<p>In traditional C APIs, setup looks like this:</p>
+<pre class="c"><code>if (!create_a(&amp;ctx, &amp;a)) { shutdown_ctx(&amp;ctx); return 1; }
+if (!create_b(&amp;ctx, a, &amp;b)) { destroy_a(&amp;ctx, a); shutdown_ctx(&amp;ctx); return 1; }
+if (!create_c(&amp;ctx, b, &amp;c)) { destroy_b(&amp;ctx, b); destroy_a(&amp;ctx, a); shutdown_ctx(&amp;ctx); return 1; }</code></pre>
+<p>Instead, <code>mu_vk</code> uses the <strong>sticky error</strong>
+pattern:</p>
+<ul>
+<li><code>create_*</code> returns the 8-byte handle directly
+(<code>MU_VK_NO_*</code> = <code>{0}</code> on failure).</li>
+<li>Passing <code>{0}</code> into another <code>create_*</code> (e.g.,
+<code>create_pipeline</code> with <code>sh == {0}</code>) is a safe
+<strong>no-op</strong> that returns <code>{0}</code>.</li>
+<li>Every <code>destroy_*</code> accepts <code>{0}</code> as a
+no-op.</li>
+<li>The <strong>first</strong> failure in <code>init_ctx</code>,
+<code>create_swapchain</code>, or any <code>create_*</code> is logged to
+<code>stderr</code> and stored in
+<code>ctx.hot.frame_status</code>.</li>
+<li><code>shutdown_ctx(&amp;ctx)</code> waits for GPU idle and
+<strong>auto-reaps every live handle</strong> in safe dependency order
+(<code>image_views → images → buffers → pipelines → shaders → samplers → query_pools</code>).</li>
+</ul>
+<p>Result: setup reads top-to-bottom like prose, with <strong>one
+check</strong> before entering the frame loop:</p>
+<pre class="c"><code>Ctx ctx = {0};
+init_ctx_platform(&amp;ctx, &amp;plat, &amp;(CtxDesc){ .app_name = &quot;my_game&quot;, .enable_validation = true });
+create_swapchain(&amp;ctx, &amp;(SwapchainDesc){ .width = plat.width, .height = plat.height });
+Shader sh = create_shader(&amp;ctx, &amp;sh_desc);
+Pipeline pipe = create_pipeline(&amp;ctx, &amp;pipe_desc);
+if (ctx.hot.frame_status != STATUS_OK) {
+    shutdown_ctx(&amp;ctx);
+    shutdown_platform(&amp;plat);
+    return 1;
+}</code></pre>
+<blockquote>
+<p><strong>Important invariant:</strong> Hot inline helpers
+(<code>cmd_bind_pipeline</code>, <code>buffer_address</code>, etc.) stay
+<strong>zero-branch</strong> in release and <code>MU_ASSERT</code> valid
+handles in debug. Checking
+<code>ctx.hot.frame_status != STATUS_OK</code> once after setup
+guarantees you never enter the frame loop with <code>{0}</code>
+handles.</p>
+</blockquote>
+<h3 id="23-why-shader-not-program">2.3 Why <code>Shader</code> (not
+<code>Program</code>)</h3>
+<p><code>mu_vk</code> never exposes raw single-stage
+<code>VkShaderModule</code> handles. A <code>Shader</code> simply
+bundles the SPIR-V stages belonging to a pipeline (<code>vs + fs</code>
+for graphics, or <code>cs</code> for compute). Calling it
+<code>Shader</code> matches <code>sokol</code> (<code>sg_shader</code>)
+and reads naturally at call sites.</p>
+<h3 id="24-why-two-descriptor-sets-set-0--set-1-not-one">2.4 Why
+<strong>two</strong> descriptor sets (<code>set 0</code> +
+<code>set 1</code>), not one</h3>
+<p>Originally the design wanted a single global descriptor set
+(<code>set 0</code>). During implementation we hit a real Vulkan 1.3
+spec rule:</p>
+<ol type="1">
+<li><strong><code>UNIFORM_BUFFER_DYNAMIC</code> cannot live in an
+<code>UPDATE_AFTER_BIND</code> set.</strong></li>
+<li>Overwriting a normal <code>UNIFORM_BUFFER</code> binding per pass on
+a single global set violates
+<strong><code>VUID-vkUpdateDescriptorSets-None-03047</code></strong> if
+an earlier pass in the same frame or an in-flight frame still references
+that binding.</li>
+</ol>
+<p>So <code>mu_vk</code> splits them cleanly using pure <strong>Vulkan
+1.3 core</strong> (zero extra extensions):</p>
+<table>
+<thead>
+<tr>
+<th>Set</th>
+<th>Binding</th>
+<th>Type</th>
+<th>Capacity</th>
+<th>Flags / Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0</code> (<code>MU_VK_SET_BINDLESS</code>)</td>
+<td><code>0</code> (<code>MU_VK_BINDING_SAMPLED_IMAGE</code>)</td>
+<td><code>SAMPLED_IMAGE</code></td>
+<td><code>65536</code></td>
+<td><code>UPDATE_AFTER_BIND | UPDATE_UNUSED_WHILE_PENDING | PARTIALLY_BOUND</code></td>
+</tr>
+<tr>
+<td><code>0</code> (<code>MU_VK_SET_BINDLESS</code>)</td>
+<td><code>1</code> (<code>MU_VK_BINDING_STORAGE_IMAGE</code>)</td>
+<td><code>STORAGE_IMAGE</code></td>
+<td><code>16384</code></td>
+<td>same</td>
+</tr>
+<tr>
+<td><code>0</code> (<code>MU_VK_SET_BINDLESS</code>)</td>
+<td><code>2</code> (<code>MU_VK_BINDING_SAMPLER</code>)</td>
+<td><code>SAMPLER</code></td>
+<td><code>64</code></td>
+<td>same</td>
+</tr>
+<tr>
+<td><code>1</code> (<code>MU_VK_SET_FRAME_UBO</code>)</td>
+<td><code>0</code> (<code>MU_VK_BINDING_FRAME_UBO</code>)</td>
+<td><code>UNIFORM_BUFFER_DYNAMIC</code></td>
+<td><code>1</code> (<code>rings.uniform</code>)</td>
+<td>Written <strong>once at init</strong>; dynamic offset selects your
+slice</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><code>frame_begin</code> binds <code>set 0</code> for
+<strong>both</strong> graphics and compute automatically. You never
+touch <code>set 0</code> in game code.</li>
+<li><code>cmd_bind_frame_uniform(cmd, ubo_slice)</code> binds
+<code>set 1</code> with <code>ubo_slice.offset_bytes</code> as the
+dynamic offset. <strong>Zero <code>vkUpdateDescriptorSets</code> per
+frame.</strong></li>
+</ul>
+<h3
+id="25-why-uniform_push-reserves-a-fixed-tail-window-kframeubowindowbytes">2.5
+Why <code>uniform_push</code> reserves a fixed tail window
+(<code>kFrameUboWindowBytes</code>)</h3>
+<p>In Vulkan, a <code>UNIFORM_BUFFER_DYNAMIC</code> descriptor's
+<code>range</code> must satisfy:
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mtext mathvariant="normal">dynamicOffset</mtext><mo>+</mo><mtext mathvariant="normal">range</mtext><mo>≤</mo><mtext mathvariant="normal">bufferSize</mtext><mspace width="2.0em"></mspace><mo stretchy="false" form="prefix">(</mo><mtext mathvariant="normal">VUID-vkCmdBindDescriptorSets-pDescriptorSets-01979</mtext><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\text{dynamicOffset} + \text{range} \le \text{bufferSize} \qquad (\text{VUID-vkCmdBindDescriptorSets-pDescriptorSets-01979})</annotation></semantics></math>
+If <code>range</code> were set to the whole ring size
+(<code>256 KiB</code>), <em>any</em> non-zero dynamic offset would
+violate the spec. So <code>init_rings</code> sets
+<code>range = min(16384, uniform_size, maxUniformBufferRange)</code>,
+and <code>uniform_push</code> wraps back to offset <code>0</code>
+whenever <code>off + window &gt; uniform_size</code>. That makes the
+VUID mathematically impossible to break while still fitting 16
+independent UBO windows in the default 256 KiB ring.</p>
+<blockquote>
+<p>Consequence: a single <code>uniform_push</code> call is capped at
+<code>16 KiB</code> (clamped by <code>uniform_size</code> and
+<code>maxUniformBufferRange</code>). Larger structured data belongs in a
+BDA storage buffer, not a UBO.</p>
+</blockquote>
+<h3 id="26-why-pulled-vertices-via-bda-no-hardware-vertex-input">2.6 Why
+pulled vertices via BDA (no hardware vertex input)</h3>
+<p>Modern desktop GPUs (RDNA2+, RTX 20+, Arc) read vertex buffers
+through the exact same L1/L2 memory path whether fetched by
+fixed-function input assembly or a shader load. Dropping hardware
+<code>VkVertexInputAttributeDescription</code>:</p>
+<ul>
+<li>Eliminates vertex-layout permutation explosion in pipelines.</li>
+<li>Lets <strong>one pipeline</strong> render arbitrary packed formats,
+compressed vertices, meshlets, 2D quads, or procedural geometry.</li>
+<li>Lets compute shaders cull/generate geometry into a buffer and
+graphics draw straight from its 64-bit GPU address
+(<code>buffer_address(ctx, buf)</code>).</li>
+<li>Gives you the <strong>entire 128 B push constant block</strong> for
+pointers, draw IDs, material indices, and matrix offsets — zero
+descriptor rebinds per draw.</li>
+</ul>
+<pre class="glsl"><code>layout(buffer_reference, scalar) readonly buffer VertexBuf { Vertex v[]; };
+layout(push_constant, scalar) uniform Push {
+    uint64_t verts_addr;
+    uint64_t mat_addr;
+    uint     instance_base;
+} pc;</code></pre>
+<h3
+id="27-why-image-and-imageview-are-separate-zero-hidden-view-cache">2.7
+Why <code>Image</code> and <code>ImageView</code> are separate (zero
+hidden view cache)</h3>
+<p>Many thin wrappers try to hide <code>VkImageView</code> behind a
+hashmap inside <code>pass_begin</code>. That always leaks complexity as
+soon as you need:</p>
+<ul>
+<li>Per-mip UAVs for Hi-Z / bloom / mipgen.</li>
+<li>Reading depth from a <code>D24_S8</code> / <code>D32_S8</code> image
+(depth-only aspect).</li>
+<li>Aliasing an <code>SRGB</code> texture as <code>UNORM</code> for
+compute writes (<code>IMAGE_CREATE_MUTABLE_FORMAT</code>).</li>
+<li>Cubemap faces or array slices as render targets.</li>
+</ul>
+<p>In <code>mu_vk</code>:</p>
+<ul>
+<li><strong><code>Image</code></strong> owns <code>VkImage</code>, VMA
+memory, <code>bound_count</code>, and layout tracking (a single enum for
+1-mip/1-layer images; a flat <code>mips * layers</code> array
+otherwise).</li>
+<li><strong><code>ImageView</code></strong> owns
+<code>VkImageView</code> <strong>plus</strong> its bindless
+<code>srv_slot</code> and/or <code>uav_slot</code>. Destroying a view
+retires the <code>VkImageView</code> and its slots together on the
+timeline clock and decrements <code>img.bound_count</code>.</li>
+<li>For the 90% case (a normal 2D texture),
+<code>create_image(&amp;ctx, &amp;desc, &amp;default_view)</code>
+creates both in <strong>one call</strong>.</li>
+</ul>
+<h3
+id="28-why-write-once-bindless-slots-until-retired-hitch-free-streaming">2.8
+Why write-once bindless slots until retired (hitch-free streaming)</h3>
+<p><code>UPDATE_UNUSED_WHILE_PENDING</code> lets you leave slots alone
+while in flight, <strong>not</strong> overwrite a slot an in-flight draw
+is dynamically indexing. So when streaming a higher-mip texture
+upgrade:</p>
+<ol type="1">
+<li>Create a new <code>Image</code> + <code>ImageView</code> (gets a
+<strong>fresh unused SRV slot</strong>).</li>
+<li>Upload pixels via <code>staging_alloc</code> +
+<code>image_upload_staged</code> (runs in next frame's prologue
+CB).</li>
+<li>Patch the 4-byte <code>uint32_t tex_slot</code> in your GPU material
+buffer.</li>
+<li>Call <code>destroy_image_view</code> + <code>destroy_image</code> on
+the old asset. The old <code>Image</code>, <code>VkImageView</code>, and
+SRV slot stay alive until the GPU timeline semaphore passes the frame
+that could still read them. Zero stalls, 100% spec-legal.</li>
+</ol>
+<h3
+id="29-why-frame_beginctx-view--frame_endctx-and-auto-heal-swapchain">2.9
+Why <code>frame_begin(ctx, &amp;view)</code> +
+<code>frame_end(ctx)</code> (and auto-heal swapchain)</h3>
+<p>Every Vulkan app gets burned by swapchain boilerplate
+(<code>OUT_OF_DATE</code>, <code>SUBOPTIMAL</code>, <code>0x0</code>
+minimized windows, <code>frame_abort</code>). <code>mu_vk</code> folds
+it into two calls:</p>
+<ul>
+<li><code>Cmd *cmd = frame_begin(&amp;ctx, &amp;view);</code>
+<ol type="1">
+<li>Grows delete queue / retire records if previous peak exceeded
+75%.</li>
+<li>Waits on this frame slot's previous timeline value
+(<code>MU_VK_FRAMES_IN_FLIGHT = 3</code>).</li>
+<li>Reclaims that completed frame's ring tails
+(<code>uniform_tail</code>, <code>vertex_tail</code>,
+<code>staging_tail</code>).</li>
+<li>Reaps completed deferred destroys via
+<code>mu_deferred_free</code>.</li>
+<li>If <code>out_view != NULL</code>: recreates swapchain if
+<code>needs_recreate</code>/<code>suspended</code>, acquires image,
+writes <code>*out_view</code>. Returns <code>NULL</code> if minimized
+(<code>0x0</code>) or on fatal error.</li>
+<li>Flushes queued uploads into <code>prologue_cmdbuf</code> and
+chunk-flushes dirty bindless slots (<code>&lt;= 1024</code>
+writes/call).</li>
+<li>Begins main <code>cmdbuf</code>, binds <code>set 0</code> for
+graphics &amp; compute, seeds default <code>DrawState</code>.</li>
+</ol></li>
+<li><code>frame_end(&amp;ctx);</code>
+<ol type="1">
+<li>Submits <code>[prologue_cmdbuf (if uploads), cmdbuf]</code> via
+<code>vkQueueSubmit2</code> signaling the frame's timeline value (and
+<code>render_finished</code> if presenting).</li>
+<li>Calls <code>vkQueuePresentKHR</code> if acquired; sets
+<code>needs_recreate = true</code> on
+<code>OUT_OF_DATE</code>/<code>SUBOPTIMAL</code>.</li>
+<li>Reaps any newly completed deferred destroys and advances
+<code>frame_number</code>.</li>
+</ol></li>
+</ul>
+<p>Pass <code>out_view = NULL</code> for <strong>headless or
+offscreen</strong> frames (tools, baking, tests, server-side
+rendering).</p>
+<h3 id="210-coordinate-system--reverse-z-depth-dont-get-culled">2.10
+Coordinate system &amp; reverse-Z depth (don't get culled!)</h3>
+<ul>
+<li><strong>Negative-Y viewport:</strong> <code>pass_begin</code>
+automatically sets <code>viewport = (x, y + h, w, -h, 0, 1)</code> and
+matching full-area scissor.
+<ul>
+<li>This puts <strong>NDC <code>+Y</code> UP</strong> (like OpenGL),
+while <code>gl_FragCoord.y</code> stays Vulkan top-down.</li>
+<li>With default <code>FRONT_CCW</code> and <code>CULL_BACK</code>,
+triangles must be <strong>counter-clockwise in Y-up NDC</strong>.</li>
+<li>Example: <code>(-0.5, -0.5), (0.5, -0.5), (0.0, 0.5)</code> is
+front-facing.</li>
+<li>If your vertex shader works in pixel coordinates (Y-down), flip
+<code>ndc.y = -ndc.y</code> AND keep quad indices CCW in Y-up NDC (see
+<a href="shaders/sprite.vert">shaders/sprite.vert</a>).</li>
+</ul></li>
+<li><strong>Reverse-Z depth:</strong> <code>COMPARE_GREATER = 0</code>
+and <code>depth_clear = 0.0f</code> are the zero-defaults!
+<ul>
+<li>Map near plane to <code>z = 1.0</code>, far plane to
+<code>z = 0.0</code> (infinite far plane projection).</li>
+<li>Reverse-Z with <code>D32_SFLOAT</code> eliminates z-fighting across
+huge outdoor worlds because floating-point precision clusters near
+<code>0.0</code> (far), counteracting perspective foreshortening.</li>
+<li>If you prefer classic depth (<code>0</code> near, <code>1</code>
+far), set <code>depth_clear = 1.0f</code> in <code>PassDesc.depth</code>
+and <code>depth_compare = COMPARE_LESS</code> in
+<code>DrawState</code>.</li>
+</ul></li>
+</ul>
+<h3 id="211-why-mu_platform-is-separate-from-mu_vk">2.11 Why
+<code>mu_platform</code> is separate from <code>mu_vk</code></h3>
+<p><code>mu_vk.h</code> never includes GLFW, X11, Wayland, or Win32.
+<code>mu_platform.h</code> hides window creation, surface extensions,
+<code>VkSurfaceKHR</code> creation, framebuffer resize forwarding
+(<code>swapchain_resize</code>), and <code>MuInputState</code> callbacks
+behind 4 calls:</p>
+<pre class="c"><code>Platform plat = {0};
+init_platform(&amp;plat, &amp;(PlatformDesc){ .title = &quot;Game&quot;, .width = 1280, .height = 720, .resizable = true });
+Ctx ctx = {0};
+init_ctx_platform(&amp;ctx, &amp;plat, &amp;(CtxDesc){ .app_name = &quot;Game&quot;, .enable_validation = true });
+// ...
+while (poll_platform(&amp;plat)) { /* plat.input, plat.width, plat.height */ }
+shutdown_ctx(&amp;ctx);
+shutdown_platform(&amp;plat);</code></pre>
+<p>To switch from GLFW to SDL, Win32, or native Wayland later, you swap
+<strong>one file</strong> (<code>mu_platform_glfw.c</code>). Your game
+code doesn't change a line.</p>
+<hr />
+<h2 id="3-memory--upload-strategy-picking-the-right-path">3. Memory
+&amp; Upload Strategy: Picking the Right Path</h2>
+<p>Every GPU resource maps to one of three <code>MemoryUsage</code>
+values or one of three wrapping rings:</p>
+<table>
+<thead>
+<tr>
+<th>Need</th>
+<th>API</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Static mesh / index / texture</td>
+<td><code>create_buffer(MEM_DEVICE_LOCAL)</code> +
+<code>buffer_upload</code> / <code>image_upload</code></td>
+<td>Fastest GPU VRAM bandwidth. Upload goes through staging ring
+automatically.</td>
+</tr>
+<tr>
+<td>Large disk asset / decompression</td>
+<td><code>staging_alloc</code> → decompress straight into
+<code>staged.ptr</code> → <code>image_upload_staged</code> /
+<code>buffer_upload_staged</code></td>
+<td><strong>Zero-copy</strong>: skips intermediate CPU
+<code>malloc</code> + <code>memcpy</code>.</td>
+</tr>
+<tr>
+<td>Per-frame dynamic instances (sprites, particles, bones)</td>
+<td>Triple-buffered <code>create_buffer(MEM_HOST_UPLOAD)</code> +
+<code>buffer_map</code> + slice by <code>ctx.hot.frame_slot</code></td>
+<td>CPU writes straight into mapped WC/ReBAR memory; GPU pulls via BDA.
+Zero per-frame staging copy, zero race across 3 frames in flight.</td>
+</tr>
+<tr>
+<td>Small per-pass constants (camera, resolution, time)</td>
+<td><code>uniform_push(&amp;ctx, &amp;ubo, sizeof(ubo), &amp;slice)</code>
++ <code>cmd_bind_frame_uniform(cmd, slice)</code></td>
+<td>Always aligned, wraps cleanly, bound at
+<code>set 1, binding 0</code>, zero descriptor updates.</td>
+</tr>
+<tr>
+<td>One-off transient geometry (debug lines, UI quads)</td>
+<td><code>vertex_push(&amp;ctx, data, bytes, align, &amp;slice)</code></td>
+<td>Continuous 12 MiB wrapping ring; never allocates.</td>
+</tr>
+<tr>
+<td>GPU → CPU readback (picking, screenshots, query data)</td>
+<td><code>create_buffer(MEM_HOST_READBACK)</code> +
+<code>cmd_copy_buffer</code> / <code>cmd_copy_image</code></td>
+<td>Host-cached memory for fast random CPU reads (WC memory is ~100×
+slower to read).</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Watch the frame-slot rule:</strong> Anything you write from
+the CPU every frame (like <code>sprite_buf</code> in <a
+href="game.c">game.c</a>) must either go through a wrapping ring
+(<code>uniform_push</code> / <code>vertex_push</code> /
+<code>staging_alloc</code>) OR be indexed by
+<code>ctx.hot.frame_slot</code> inside a
+<code>MU_VK_FRAMES_IN_FLIGHT</code>-sized buffer. Otherwise frame
+<code>N+1</code> overwrites memory frame <code>N</code> is still
+drawing!</p>
+</blockquote>
+<hr />
+<h2 id="4-the-lifecycle-of-a-frame">4. The Lifecycle of a Frame</h2>
+<pre class="mermaid">sequenceDiagram
+    participant App as Game Loop
+    participant Plat as mu_platform
+    participant VK as mu_vk
+    participant GPU as GPU Queue
+
+    App->>Plat: poll_platform(&plat)
+    Plat-->>App: MuInputState (dt, keys, mouse, wheel)
+    App->>App: Fixed/variable sim update (no GPU calls)
+    App->>VK: frame_begin(&ctx, &back_view)
+    Note over VK: Wait slot's timeline → reap deletes → reclaim rings<br/>Heal/acquire swapchain → flush prologue uploads & bindless set 0
+    VK-->>App: Cmd *cmd (or NULL if minimized)
+    App->>VK: uniform_push / write frame_slot BDA buffer
+    App->>VK: cmd_barrier / pass_begin / pass_end (as many passes as needed)
+    App->>VK: frame_end(&ctx)
+    VK->>GPU: vkQueueSubmit2([prologue, main]) + signal timeline
+    VK->>GPU: vkQueuePresentKHR (sets needs_recreate if suboptimal)</pre>
+<p>Notice the ordering inside <strong>one</strong>
+<code>frame_begin</code> / <code>frame_end</code>:</p>
+<ul>
+<li><strong>Outside a pass</strong> (<code>!cmd-&gt;pass_active</code>):
+compute dispatches (<code>cmd_dispatch*</code>), transfers
+(<code>cmd_copy_*</code>, <code>cmd_blit_image</code>,
+<code>cmd_fill_buffer</code>, <code>cmd_clear_color_image</code>,
+<code>cmd_upload_image</code>), query resets
+(<code>cmd_reset_queries</code>), and barriers
+(<code>cmd_barrier</code>).</li>
+<li><strong>Inside a pass</strong> (<code>pass_begin</code> …
+<code>pass_end</code>): <code>cmd_bind_frame_uniform</code>,
+<code>cmd_bind_pipeline</code>, <code>cmd_set_state</code>,
+<code>cmd_push_constants</code>, <code>cmd_bind_index_buffer</code>,
+<code>cmd_set_viewport</code>, <code>cmd_set_scissor</code>,
+<code>cmd_draw*</code>.</li>
+</ul>
+<hr />
+<h2 id="5-recipes-for-any-desktop-game">5. Recipes for Any Desktop
+Game</h2>
+<h3 id="recipe-a--2d-game--ui--particle-engine-sprite-batching">Recipe A
+— 2D Game / UI / Particle Engine (Sprite Batching)</h3>
+<p>This is exactly how <a href="game.c">game.c</a> works:</p>
+<ol type="1">
+<li>Keep dense flat pools (<code>Bullet[]</code>, <code>Enemy[]</code>,
+<code>Particle[]</code>) with swap-remove (zero heap allocs after
+init).</li>
+<li>Allocate one triple-buffered
+<code>MEM_HOST_UPLOAD | SHADER_DEVICE_ADDRESS</code> buffer holding
+<code>MU_VK_FRAMES_IN_FLIGHT * MAX_SPRITES * sizeof(SpriteGpu)</code>.</li>
+<li>Pack sprites straight into
+<code>mapped + frame_slot * slot_stride</code>.</li>
+<li>Push <code>FrameUbo</code> (<code>resolution</code>,
+<code>shake</code>, <code>time</code>) with
+<code>uniform_push</code>.</li>
+<li>Bind <code>pipe</code> (<code>BLEND_ALPHA</code> or
+<code>BLEND_PREMULTIPLIED</code>), push <code>sprites_addr</code> via
+<code>cmd_push_constants</code>, issue <strong>one</strong>
+<code>cmd_draw(cmd, num_sprites * 6, 1, 0, 0)</code>.</li>
+<li>For textured sprites/atlases: add
+<code>uint32_t tex_slot, samp_slot;</code> to <code>SpriteGpu</code> and
+sample in the fragment shader:
+<pre class="glsl"><code>layout(set = 0, binding = 0) uniform texture2D u_textures[];
+layout(set = 0, binding = 2) uniform sampler   u_samplers[];
+vec4 texel = texture(sampler2D(u_textures[nonuniformEXT(v_tex)],
+                               u_samplers[nonuniformEXT(v_samp)]), v_uv);</code></pre></li>
+</ol>
+<h3 id="recipe-b--loading-textures--samplers-bindless">Recipe B —
+Loading Textures &amp; Samplers (Bindless)</h3>
+<pre class="c"><code>ImageView albedo_view;
+Image albedo = create_image(&amp;ctx, &amp;(ImageDesc){
+    .width = w, .height = h,
+    .format = FORMAT_R8G8B8A8_SRGB,
+    .usage = IMAGE_USAGE_SAMPLED | IMAGE_USAGE_TRANSFER_DST,
+    .debug_name = &quot;albedo&quot;,
+}, &amp;albedo_view);
+
+image_upload(&amp;ctx, albedo, &amp;(ImageUploadDesc){
+    .pixels = rgba_pixels,
+    .size_bytes = (uint64_t)w * h * 4u,
+}, NULL);
+
+Sampler linear = create_sampler(&amp;ctx, &amp;(SamplerDesc){
+    .linear_filter = true,
+    .repeat = true,
+    .max_anisotropy = 8.0f,
+});
+uint32_t samp_slot = 0;
+sampler_bind(&amp;ctx, linear, &amp;samp_slot);
+
+// Integer indices to store in your GPU material struct:
+uint32_t tex_slot = image_view_srv(&amp;ctx, albedo_view);</code></pre>
+<blockquote>
+<p>Both <code>image_upload</code> and the descriptor slot write take
+effect automatically at the next <code>frame_begin</code> (prologue
+upload + <code>bindless_flush</code>). If you want to use a texture
+immediately mid-frame outside a pass, call <code>cmd_upload_image</code>
++ <code>bindless_flush(&amp;ctx)</code>.</p>
+</blockquote>
+<h3
+id="recipe-c--3d-game-depth-buffer-reverse-z-indexed-meshes-materials">Recipe
+C — 3D Game (Depth Buffer, Reverse-Z, Indexed Meshes, Materials)</h3>
+<ol type="1">
+<li><strong>Create depth buffer</strong> matching swapchain extent
+(recreate when <code>plat.resized</code> changes
+<code>plat.width</code>/<code>plat.height</code>):
+<pre class="c"><code>ImageView depth_view;
+Image depth = create_image(&amp;ctx, &amp;(ImageDesc){
+    .width = plat.width, .height = plat.height,
+    .format = FORMAT_D32_SFLOAT,
+    .usage = IMAGE_USAGE_DEPTH_ATTACHMENT,
+}, &amp;depth_view);</code></pre></li>
+<li><strong>Upload mesh once</strong> into
+<code>MEM_DEVICE_LOCAL</code>:
+<ul>
+<li>Vertex buffer:
+<code>BUFFER_USAGE_SHADER_DEVICE_ADDRESS | BUFFER_USAGE_STORAGE | BUFFER_USAGE_TRANSFER_DST</code></li>
+<li>Index buffer:
+<code>BUFFER_USAGE_INDEX | BUFFER_USAGE_TRANSFER_DST</code></li>
+</ul></li>
+<li><strong>Create pipeline</strong> with
+<code>.depth_format = FORMAT_D32_SFLOAT</code>.</li>
+<li><strong>Render pass</strong> with reverse-Z clear
+(<code>depth_clear = 0.0f</code>, <code>load = LOAD_OP_CLEAR</code>,
+<code>store = STORE_OP_STORE</code>):
+<pre class="c"><code>PassDesc pass = {
+    .num_colors = 1,
+    .colors[0] = { .view = view, .load = LOAD_OP_CLEAR, .clear = { 0.05f, 0.07f, 0.1f, 1.0f } },
+    .depth = { .view = depth_view, .load = LOAD_OP_CLEAR, .depth_clear = 0.0f },
+};
+pass_begin(cmd, &amp;pass);
+cmd_bind_frame_uniform(cmd, camera_ubo);
+cmd_bind_pipeline(cmd, pbr_pipe);
+cmd_bind_index_buffer(cmd, mesh.ib, 0, INDEX_TYPE_UINT32);
+// Push 64-bit BDA pointers + material index per draw (zero descriptor binds!)
+cmd_push_constants(cmd, 0, &amp;draw_pc, sizeof(draw_pc));
+cmd_draw_indexed(cmd, mesh.index_count, instance_count, 0, 0, 0);
+pass_end(cmd);</code></pre></li>
+<li>Use <code>create_shader</code> + <code>create_pipeline</code> with
+<code>COMPARE_GREATER</code> (already the default in
+<code>DrawState</code>). For transparent geometry, draw back-to-front
+with <code>depth_write_off = 1</code> and
+<code>blend[0] = blend_preset(BLEND_ALPHA)</code>.</li>
+</ol>
+<h3 id="recipe-d--multi-pass-post-processing--deferred--shadows">Recipe
+D — Multi-Pass Post-Processing / Deferred / Shadows</h3>
+<p>Chain passes explicitly with <code>cmd_barrier</code>:</p>
+<ol type="1">
+<li><strong>Shadow / G-buffer pass:</strong> render into offscreen
+<code>ImageView</code>s with
+<code>final_layout = LAYOUT_SHADER_READ_ONLY_OPTIMAL</code>.
+<ul>
+<li><code>pass_end</code> automatically transitions attachments to
+<code>final_layout</code> and updates the hybrid layout mirror.</li>
+</ul></li>
+<li><strong>Lighting / post pass:</strong> if reading an image you just
+wrote, either rely on <code>pass_end</code>'s transition or issue an
+explicit <code>cmd_barrier</code> for exact stage/access control
+(<code>STAGE_COLOR_ATTACHMENT_OUTPUT</code> /
+<code>ACCESS_COLOR_ATTACHMENT_WRITE</code> →
+<code>STAGE_FRAGMENT_SHADER</code> /
+<code>ACCESS_SHADER_SAMPLED_READ</code>).</li>
+<li><strong>Final pass:</strong> render to <code>back_view</code> from
+<code>frame_begin</code> (default <code>final_layout</code> for
+swapchain is <code>LAYOUT_PRESENT_SRC_KHR</code>).</li>
+</ol>
+<h3
+id="recipe-e--gpu-driven-rendering-compute-cull--indirect-draw">Recipe E
+— GPU-Driven Rendering (Compute Cull + Indirect Draw)</h3>
+<pre class="c"><code>// Outside pass: compute frustum/occlusion culling writes indirect cmds + count_buf
+cmd_bind_pipeline(cmd, cull_pipe);
+cmd_push_constants(cmd, 0, &amp;cull_pc, sizeof(cull_pc));
+cmd_dispatch(cmd, (num_objects + 63) / 64, 1, 1);
+
+cmd_barrier(cmd, &amp;(BarrierDesc){
+    .num_buffer_barriers = 2,
+    .buffers = (BufferBarrier[]){
+        { .buf = indirect_buf, .src_stage = STAGE_COMPUTE_SHADER, .src_access = ACCESS_SHADER_WRITE,
+          .dst_stage = STAGE_DRAW_INDIRECT, .dst_access = ACCESS_INDIRECT_COMMAND_READ },
+        { .buf = count_buf,    .src_stage = STAGE_COMPUTE_SHADER, .src_access = ACCESS_SHADER_WRITE,
+          .dst_stage = STAGE_DRAW_INDIRECT, .dst_access = ACCESS_INDIRECT_COMMAND_READ },
+    },
+});
+
+pass_begin(cmd, &amp;main_pass);
+cmd_bind_frame_uniform(cmd, camera_ubo);
+cmd_bind_pipeline(cmd, mesh_pipe);
+cmd_bind_index_buffer(cmd, mega_ib, 0, INDEX_TYPE_UINT32);
+cmd_draw_indexed_indirect_count(cmd, indirect_buf, 0, count_buf, 0, MAX_DRAWS, sizeof(VkDrawIndexedIndirectCommand));
+pass_end(cmd);</code></pre>
+<blockquote>
+<p>All indirect &amp; MDI features (<code>multiDrawIndirect</code>,
+<code>drawIndirectFirstInstance</code>,
+<code>shaderDrawParameters</code>, <code>shaderInt64</code>,
+<code>scalarBlockLayout</code>) are <strong>required by default</strong>
+in <code>MU_VK_FEATURES_REQUIRED_DEFAULT</code>.</p>
+</blockquote>
+<h3 id="recipe-f--live-shader-reload--pipeline-cache">Recipe F — Live
+Shader Reload &amp; Pipeline Cache</h3>
+<ul>
+<li><strong>Hot reload:</strong> compile new SPIR-V, call
+<code>Shader next = create_shader(&amp;ctx, &amp;new_desc);</code>, then
+<code>pipeline_reload(&amp;ctx, pipe, next);</code>. The old
+<code>VkPipeline</code> retires safely on the timeline clock — no
+stutter, no <code>vkDeviceWaitIdle</code>.</li>
+<li><strong>Fast startup:</strong> on shutdown, export binary cache via
+<code>pipeline_cache_export(&amp;ctx, buf, &amp;size)</code> and save
+with <code>mu_files_write_atomic</code>; on next boot, pass it into
+<code>CtxDesc.pipeline_cache_data</code> /
+<code>pipeline_cache_size_bytes</code>.</li>
+</ul>
+<h3 id="recipe-g--gpu-profiling-with-timestamp-queries">Recipe G — GPU
+Profiling with Timestamp Queries</h3>
+<pre class="c"><code>QueryPool qp = create_query_pool(&amp;ctx, 2, &quot;frame_ts&quot;);
+// Inside frame (reset outside pass):
+cmd_reset_queries(cmd, qp, 0, 2);
+cmd_write_timestamp(cmd, qp, 0, STAGE_ALL_COMMANDS);
+// ... passes ...
+cmd_write_timestamp(cmd, qp, 1, STAGE_ALL_COMMANDS);
+
+// A few frames later (non-blocking):
+uint64_t ticks[2];
+if (query_pool_read(&amp;ctx, qp, 0, 2, ticks, false) == STATUS_OK) {
+    double ms = (double)(ticks[1] - ticks[0]) * ctx.device.properties.limits.timestampPeriod * 1e-6;
+}</code></pre>
+<h3 id="recipe-h--input--game-feel-muinputstate">Recipe H — Input &amp;
+Game Feel (<code>MuInputState</code>)</h3>
+<p><code>poll_platform(&amp;plat)</code> updates <code>plat.input</code>
+every frame before returning:</p>
+<ul>
+<li>Continuous movement:
+<code>mu_input_key_down(&amp;plat.input, MU_KEY_W)</code></li>
+<li>One-shot actions (jump, restart, pause):
+<code>mu_input_key_pressed(&amp;plat.input, MU_KEY_R)</code> (captures
+taps even shorter than one frame!)</li>
+<li>Mouse: <code>plat.input.mouse_x</code>, <code>mouse_y</code>,
+<code>mouse_dx</code>, <code>mouse_dy</code>, <code>wheel_y</code>,
+<code>mu_input_mouse_down(&amp;plat.input, MU_MOUSE_LEFT)</code></li>
+<li>Frame delta: <code>plat.input.dt</code> (clamped by
+<code>mu_input_frame_begin</code> so alt-tab never teleports your
+physics!)</li>
+<li>Focus loss: automatically drops held keys via
+<code>mu_input_focus_lost</code> so characters never get stuck
+walking.</li>
+</ul>
+<hr />
+<h2 id="6-rules--pitfalls-checklist">6. Rules &amp; Pitfalls
+Checklist</h2>
+<ol type="1">
+<li><strong>Always check <code>ctx.hot.frame_status != STATUS_OK</code>
+once after setup</strong> before entering the loop.</li>
+<li><strong>Always check <code>if (!cmd)</code> after
+<code>frame_begin</code></strong> — minimized windows legitimately
+return <code>NULL</code> with
+<code>frame_status == STATUS_OK</code>.</li>
+<li><strong>Never write <code>MEM_HOST_UPLOAD</code> memory shared
+across frames without <code>frame_slot</code> slicing.</strong></li>
+<li><strong>Keep UBO pushes <code>&lt;= 16 KiB</code>; put big arrays in
+BDA buffers.</strong></li>
+<li><strong>Respect winding:</strong> CCW in Y-up NDC for default
+<code>FRONT_CCW</code> + <code>CULL_BACK</code> + negative-Y
+viewport.</li>
+<li><strong>Reverse-Z defaults:</strong> depth clear <code>0.0f</code>
+and <code>COMPARE_GREATER</code>. Set both explicitly if using
+forward-Z.</li>
+<li><strong>Transfers, compute dispatches, query resets, and
+<code>cmd_upload_image</code> must be outside
+<code>pass_begin</code>…<code>pass_end</code></strong>
+(debug-asserted).</li>
+<li><strong>Recreate offscreen depth/G-buffer images when
+<code>plat.resized</code> triggers</strong> — swapchain auto-heals, your
+own offscreen attachments follow your game's dimensions.</li>
+<li><strong>Build with <code>enable_validation = true</code> while
+developing</strong> — <code>mu_vk</code> logs every Vulkan warning/error
+straight to <code>stderr</code>.</li>
+<li><strong>Reuse <code>mu_lib</code>:</strong>
+<code>mu_files_read_all</code> for loading assets/SPIR-V,
+<code>mu_input_*</code> for controls, <code>mu_handle_pool</code> /
+<code>mu_deferred_free</code> / <code>mu_id_pool</code> for your own
+engine registries.</li>
+</ol>
+<hr />
+<h2 id="7-quick-reference-current-implementation-boundaries">7. Quick
+Reference: Current Implementation Boundaries</h2>
+<p>So you know exactly what is battle-tested today vs
+ready-but-unexercised:</p>
+<ul>
+<li><strong>Verified live with
+<code>VK_LAYER_KHRONOS_validation</code>:</strong>
+<code>init_platform</code>/<code>poll_platform</code>/<code>shutdown_platform</code>
++ <code>MuInputState</code>,
+<code>init_ctx_platform</code>/<code>shutdown_ctx</code> (auto-reap),
+<code>create_swapchain</code>/<code>swapchain_resize</code>,
+<code>create_shader</code>, <code>create_pipeline</code>
+(<code>BLEND_ALPHA</code>), <code>create_buffer</code>
+(<code>MEM_HOST_UPLOAD</code> + BDA),
+<code>buffer_map</code>/<code>buffer_address</code>,
+<code>uniform_push</code>/<code>cmd_bind_frame_uniform</code>
+(<code>set 1</code> dynamic UBO), <code>cmd_push_constants</code>,
+<code>frame_begin</code>/<code>frame_end</code>,
+<code>pass_begin</code>/<code>pass_end</code>,
+<code>cmd_bind_pipeline</code>, <code>cmd_draw</code>.</li>
+<li><strong>Implemented &amp; compiled
+(<code>-Wall -Wextra -Werror</code>), not yet runtime-tested:</strong>
+bindless textures/samplers (<code>create_image</code>,
+<code>create_image_view</code>, <code>image_upload</code>,
+<code>staging_alloc</code>, <code>*_staged</code>,
+<code>sampler_bind</code>, <code>bindless_flush</code>), compute
+pipelines/dispatches, <code>pipeline_reload</code>,
+<code>pipeline_cache_export</code>, <code>cmd_barrier</code>
+multi-barrier batches, transfers
+(<code>copy</code>/<code>blit</code>/<code>fill</code>/<code>clear</code>),
+and <code>query_pool</code> timestamps.</li>
+<li><strong>Current intentional v1 limits:</strong> single-threaded
+recording (<code>g_active_pass_transitions</code> is TU-local), single
+graphics+compute queue, <code>max_barriers</code> per
+<code>cmd_barrier</code> call = <code>64</code>
+(<code>kMaxBarrierBatch</code>), <code>frame_ubo</code> window =
+<code>16 KiB</code> (<code>kFrameUboWindowBytes</code>).</li>
+<li><strong>Build note:</strong> <code>mu_vk_impl.cpp</code> compiles as
+<strong>C++17</strong> (required by latest VMA for
+<code>std::aligned_alloc</code>); your game and
+<code>mu_platform_glfw.c</code> compile cleanly as <strong>C11</strong>
+(or C++).</li>
+</ul>
+</body>
+</html>

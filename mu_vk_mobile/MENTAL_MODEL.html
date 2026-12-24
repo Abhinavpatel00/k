@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc 3.11" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>mu_vk_mobile — Mental Model &amp; Game Architecture</title>
+  
+<style>
+  :root {
+    --bg: #0f1218;
+    --surface: #171b24;
+    --text: #e6ebf2;
+    --muted: #98a2b3;
+    --accent: #6ea8fe;
+    --border: #2a3140;
+    --code-bg: #11151d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #fafbfc;
+      --surface: #ffffff;
+      --text: #1b222c;
+      --muted: #5a6577;
+      --accent: #1d5bd6;
+      --border: #dfe4ec;
+      --code-bg: #f3f5f8;
+    }
+  }
+  html { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; line-height: 1.65; }
+  body { max-width: 920px; margin: 0 auto; padding: 36px 24px 80px; }
+  h1, h2, h3 { line-height: 1.25; margin-top: 1.8em; }
+  h1 { margin-top: 0; border-bottom: 2px solid var(--border); padding-bottom: 12px; }
+  h2 { border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  #TOC { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 20px; margin: 20px 0 32px; }
+  #TOC ul { margin: 4px 0; padding-left: 18px; }
+  pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-size: 0.9em; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 0.92em; }
+  pre code { background: none; padding: 0; }
+  table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 0.94em; background: var(--surface); border-radius: 8px; overflow: hidden; }
+  th, td { border: 1px solid var(--border); padding: 9px 12px; text-align: left; vertical-align: top; }
+  th { background: var(--code-bg); font-weight: 600; }
+  blockquote { border-left: 4px solid var(--accent); background: var(--surface); margin: 16px 0; padding: 10px 16px; border-radius: 0 8px 8px 0; color: var(--text); }
+  .mermaid { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin: 20px 0; text-align: center; overflow-x: auto; }
+  ol li { margin: 6px 0; }
+</style>
+
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">mu_vk_mobile — Mental Model &amp; Game
+Architecture</h1>
+</header>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a href="#the-mental-model-of-mu_vk_mobile"
+id="toc-the-mental-model-of-mu_vk_mobile">The Mental Model of
+<code>mu_vk_mobile</code></a>
+<ul>
+<li><a
+href="#how-to-think-about-mobile-tbdr-gpus-why-every-api-choice-exists-and-how-to-build-any-kind-of-game-developing-on-desktop-shipping-on-android"
+id="toc-how-to-think-about-mobile-tbdr-gpus-why-every-api-choice-exists-and-how-to-build-any-kind-of-game-developing-on-desktop-shipping-on-android"><em>How
+to think about mobile TBDR GPUs, why every API choice exists, and how to
+build any kind of game (developing on desktop, shipping on
+Android)</em></a></li>
+<li><a href="#0-start-here-the-one-sentence-mental-model"
+id="toc-0-start-here-the-one-sentence-mental-model">0. Start Here: The
+One-Sentence Mental Model</a></li>
+<li><a href="#1-the-5-object-mental-model"
+id="toc-1-the-5-object-mental-model">1. The 5-Object Mental
+Model</a></li>
+<li><a href="#2-why-every-single-choice-is-the-way-it-is"
+id="toc-2-why-every-single-choice-is-the-way-it-is">2. <em>Why</em>
+Every Single Choice Is the Way It Is</a>
+<ul>
+<li><a href="#21-why-vulkan-11-instead-of-13-like-desktop-mu_vk"
+id="toc-21-why-vulkan-11-instead-of-13-like-desktop-mu_vk">2.1 Why
+Vulkan 1.1 (instead of 1.3 like desktop <code>mu_vk</code>)?</a></li>
+<li><a href="#22-why-a-single-graphicscompute-queue--no-hidden-mutexes"
+id="toc-22-why-a-single-graphicscompute-queue--no-hidden-mutexes">2.2
+Why a Single Graphics+Compute Queue &amp; No Hidden Mutexes?</a></li>
+<li><a href="#23-why-explicit-vkrenderpass--subpasses--mem_lazy_gpu"
+id="toc-23-why-explicit-vkrenderpass--subpasses--mem_lazy_gpu">2.3 Why
+Explicit <code>VkRenderPass</code> + Subpasses +
+<code>MEM_LAZY_GPU</code>?</a></li>
+<li><a href="#24-why-descriptors-option-a--d"
+id="toc-24-why-descriptors-option-a--d">2.4 Why Descriptors
+<strong>Option A + D</strong>?</a></li>
+<li><a
+href="#25-why-hardware-vertexindex-input-and-optional-ssbo-pulling"
+id="toc-25-why-hardware-vertexindex-input-and-optional-ssbo-pulling">2.5
+Why Hardware Vertex/Index Input (and Optional SSBO Pulling)?</a></li>
+<li><a href="#26-why-2-frames-in-flight--linear-bump-rings"
+id="toc-26-why-2-frames-in-flight--linear-bump-rings">2.6 Why 2
+Frames-in-Flight + Linear Bump Rings?</a></li>
+<li><a href="#27-why-fence-gated-deferred-destruction"
+id="toc-27-why-fence-gated-deferred-destruction">2.7 Why Fence-Gated
+Deferred Destruction?</a></li>
+<li><a href="#28-why-precompiled-pipe--pipe_warm--vkpipelinecache"
+id="toc-28-why-precompiled-pipe--pipe_warm--vkpipelinecache">2.8 Why
+Precompiled <code>Pipe</code> + <code>pipe_warm</code> +
+<code>VkPipelineCache</code>?</a></li>
+<li><a href="#29-why-static-inline-cmdfntable-dispatch--transparent-ctx"
+id="toc-29-why-static-inline-cmdfntable-dispatch--transparent-ctx">2.9
+Why <code>static inline</code> <code>CmdFnTable</code> Dispatch &amp;
+Transparent <code>Ctx</code>?</a></li>
+<li><a href="#210-why-vma-c-behind-an-extern-c-header"
+id="toc-210-why-vma-c-behind-an-extern-c-header">2.10 Why VMA (C++)
+Behind an <code>extern "C"</code> Header?</a></li>
+<li><a href="#211-why-android-surface-pre-rotation--swapchain_detach"
+id="toc-211-why-android-surface-pre-rotation--swapchain_detach">2.11 Why
+Android Surface Pre-Rotation &amp;
+<code>swapchain_detach</code>?</a></li>
+<li><a href="#212-how-externalmu_lib-powers-everything"
+id="toc-212-how-externalmu_lib-powers-everything">2.12 How
+<code>external/mu_lib</code> Powers Everything</a></li>
+</ul></li>
+<li><a
+href="#3-desktop-development-workflow-build-on-desktop-ship-on-mobile"
+id="toc-3-desktop-development-workflow-build-on-desktop-ship-on-mobile">3.
+Desktop Development Workflow ("Build on Desktop, Ship on Mobile")</a>
+<ul>
+<li><a href="#the-3-things-desktop-will-lie-to-you-about"
+id="toc-the-3-things-desktop-will-lie-to-you-about">The 3 Things Desktop
+Will <em>Lie</em> to You About</a></li>
+</ul></li>
+<li><a href="#4-how-to-build-any-kind-of-game-with-mu_vk_mobile"
+id="toc-4-how-to-build-any-kind-of-game-with-mu_vk_mobile">4. How to
+Build <em>Any</em> Kind of Game with <code>mu_vk_mobile</code></a>
+<ul>
+<li><a href="#41-2d-games-platformer-roguelike-bullet-hell-visual-novel"
+id="toc-41-2d-games-platformer-roguelike-bullet-hell-visual-novel">4.1
+2D Games (Platformer, Roguelike, Bullet Hell, Visual Novel)</a></li>
+<li><a
+href="#42-forward-stylized-3d-games-low-poly-third-person-racing-fps"
+id="toc-42-forward-stylized-3d-games-low-poly-third-person-racing-fps">4.2
+Forward Stylized 3D Games (Low-Poly, Third-Person, Racing, FPS)</a></li>
+<li><a
+href="#43-multi-subpass-tbdr-post-fx-tonemap-hit-flash-color-grading-deferred-lite"
+id="toc-43-multi-subpass-tbdr-post-fx-tonemap-hit-flash-color-grading-deferred-lite">4.3
+Multi-Subpass TBDR Post-FX (Tonemap, Hit-Flash, Color Grading,
+Deferred-Lite)</a></li>
+<li><a href="#44-hud-ui--text-overlays"
+id="toc-44-hud-ui--text-overlays">4.4 HUD, UI &amp; Text
+Overlays</a></li>
+<li><a href="#45-particles-trails--ribbons"
+id="toc-45-particles-trails--ribbons">4.5 Particles, Trails &amp;
+Ribbons</a></li>
+<li><a href="#46-fullscreen-shaders-procedural-skies--menu-backgrounds"
+id="toc-46-fullscreen-shaders-procedural-skies--menu-backgrounds">4.6
+Fullscreen Shaders, Procedural Skies &amp; Menu Backgrounds</a></li>
+<li><a href="#47-when-to-use-desktop-mu_vk-instead-of-mu_vk_mobile"
+id="toc-47-when-to-use-desktop-mu_vk-instead-of-mu_vk_mobile">4.7 When
+to Use Desktop <code>mu_vk/</code> Instead of
+<code>mu_vk_mobile/</code></a></li>
+</ul></li>
+<li><a href="#5-exact-frame-timeline-start-to-finish"
+id="toc-5-exact-frame-timeline-start-to-finish">5. Exact Frame Timeline
+(Start to Finish)</a></li>
+<li><a href="#6-ten-golden-rules-pin-this-next-to-your-editor"
+id="toc-6-ten-golden-rules-pin-this-next-to-your-editor">6. Ten Golden
+Rules (Pin This Next to Your Editor)</a></li>
+</ul></li>
+</ul>
+</nav>
+<h1 id="the-mental-model-of-mu_vk_mobile">The Mental Model of
+<code>mu_vk_mobile</code></h1>
+<h3
+id="how-to-think-about-mobile-tbdr-gpus-why-every-api-choice-exists-and-how-to-build-any-kind-of-game-developing-on-desktop-shipping-on-android"><em>How
+to think about mobile TBDR GPUs, why every API choice exists, and how to
+build any kind of game (developing on desktop, shipping on
+Android)</em></h3>
+<hr />
+<h2 id="0-start-here-the-one-sentence-mental-model">0. Start Here: The
+One-Sentence Mental Model</h2>
+<blockquote>
+<p><strong>On desktop, VRAM is a giant fast desk and the GPU
+reads/writes it freely.<br />
+On mobile, DRAM is a distant warehouse across a narrow dirt road—and
+every frame is a battle to keep your pixels inside the tiny,
+blazing-fast on-chip tile cache until the very end of the
+frame.</strong></p>
+</blockquote>
+<p>Almost every difference between desktop <code>mu_vk</code> and mobile
+<code>mu_vk_mobile</code> flows directly from that single physical
+fact.</p>
+<div class="mermaid">
+flowchart LR
+    subgraph IMR["Desktop GPU (Immediate Mode / IMR)"]
+        D1["Draw Tri 1"] --> D2["Write Color/Depth to VRAM"]
+        D2 --> D3["Draw Tri 2"] --> D4["Read/Write VRAM"]
+        D4 --> D5["Post-FX"] --> D6["Read/Write VRAM"]
+    end
+    subgraph TBDR["Mobile GPU (Tile-Based Deferred / TBDR)"]
+        M1["Bin All Vertices<br/>(Position Only)"] --> M2["Split Screen into<br/>16x16 / 32x32 Tiles"]
+        M2 --> M3["Load Tile ONCE<br/>(or Clear for FREE)"]
+        M3 --> M4["Run Subpass 0 + 1<br/>in On-Chip SRAM"]
+        M4 --> M5["Store Final Color<br/>ONCE to DRAM"]
+    end
+</div>
+<p>On a <strong>Mali-G57 MC2</strong> (the real GPU this renderer is
+already verified on), <strong>Adreno</strong>, or
+<strong>PowerVR</strong>:</p>
+<ul>
+<li><strong>Writing a 1080p RGBA8 + Depth buffer to DRAM</strong> costs
+<strong>tens of milliwatts</strong> and stalls the memory bus.</li>
+<li><strong>Clearing an attachment (<code>LOAD_OP_CLEAR</code>)</strong>
+costs <strong>almost zero</strong> (just writes a register for the tile
+buffer).</li>
+<li><strong>Discarding a transient buffer
+(<code>STORE_OP_DONT_CARE</code>)</strong> costs <strong>literally
+zero</strong> (the tile is simply dropped when the GPU moves to the next
+tile—it never leaves SRAM).</li>
+<li><strong>Reading the previous subpass at the same pixel
+(<code>subpassLoad</code>)</strong> is a <strong>single on-chip
+register/SRAM read</strong>, not a texture fetch from DRAM.</li>
+</ul>
+<p><code>mu_vk_mobile</code> is designed so the <strong>easiest,
+shortest path in the API is automatically the fastest path on mobile
+silicon</strong>.</p>
+<hr />
+<h2 id="1-the-5-object-mental-model">1. The 5-Object Mental Model</h2>
+<p>When you write a game with <code>mu_vk_mobile</code>, you only hold
+<strong>5 concepts</strong> in your head:</p>
+<div class="mermaid">
+flowchart TD
+    CTX["Ctx (stack/static, owns Vulkan + VMA + mu_lib pools)"]
+    CTX --> FS["FrameSlot x2 (ring-buffered per frame-in-flight)<br/>fence + cmd_main + cmd_upload + transient desc_pool<br/>+ 128 KB UBO / 4 MB VBO / 8 MB Staging rings"]
+    CTX --> PASS["Pass + Fb (hash-cached via mu_swiss_map)<br/>Describes TBDR tiles, subpasses & attachments"]
+    CTX --> SET["Descriptors: Option A + D (1 global VkPipelineLayout)<br/>set 0: Frame | set 1: Material/Pass/Input | set 2: Draw-Dyn<br/>+ 128 B push constants"]
+    CTX --> PIPE["Pipe (precompiled at load via pipe_warm)<br/>Zero runtime shader compilation / hitches"]
+    FS --> CMD["Cmd (static inline CmdFnTable dispatch)<br/>Zero-branch hot recording loop"]
+</div>
+<ol type="1">
+<li><strong><code>Ctx</code></strong> — One transparent struct (stack or
+<code>static</code>). Owns Vulkan 1.1 device, single graphics+compute
+queue, VMA allocator, <code>VkPipelineCache</code>, all
+<code>mu_handle_pool</code> registries, <code>mu_swiss_map</code>
+caches, and <code>mu_deferred_free</code> delete queue.</li>
+<li><strong><code>FrameSlot</code> (×2 default)</strong> — Two
+alternating timelines (<code>MU_VKM_FRAMES_IN_FLIGHT = 2</code>). While
+the GPU renders frame <code>N</code>, the CPU records frame
+<code>N+1</code>. Each slot owns its own fence, command buffers
+(<code>cmd_upload</code> + <code>cmd_main</code>), transient descriptor
+pool, and persistently mapped linear bump rings (UBO, vertex,
+staging).</li>
+<li><strong><code>Pass</code> + <code>Fb</code></strong> — Your contract
+with the TBDR tile hardware. <code>Pass</code> describes <em>what</em>
+attachments exist, <em>how</em> they load/store, and <em>which</em>
+subpasses read/write them on-chip. <code>Fb</code> binds concrete
+<code>ImgView</code>s to a <code>Pass</code> at a <code>(w, h)</code>
+size. Both are deduplicated by hash (<code>pass_get</code> /
+<code>fb_get</code>).</li>
+<li><strong><code>Set</code> (Option A + D) + Push Constants</strong> —
+Your data wiring into shaders. Every standard graphics pipeline shares
+<strong>one global <code>VkPipelineLayout</code></strong>, so switching
+shaders never blows away bound sets.</li>
+<li><strong><code>Pipe</code></strong> — Precompiled immutable GPU state
+(<code>vs</code>, <code>fs</code>, <code>vertex_layout</code>,
+<code>blend</code>, <code>depth</code>, <code>cull</code>,
+<code>pass</code>, <code>subpass</code>). Compiled once at load via
+<code>pipe_create</code> / <code>pipe_warm</code>. Binding it is a
+single lookup with <code>last_pipe</code> dedup.</li>
+</ol>
+<hr />
+<h2 id="2-why-every-single-choice-is-the-way-it-is">2. <em>Why</em>
+Every Single Choice Is the Way It Is</h2>
+<h3 id="21-why-vulkan-11-instead-of-13-like-desktop-mu_vk">2.1 Why
+Vulkan 1.1 (instead of 1.3 like desktop <code>mu_vk</code>)?</h3>
+<ul>
+<li><strong>Reality:</strong> Android 11 (<code>minSdk 30</code>)
+guarantees <strong>Vulkan 1.1</strong> universally across Mali, Adreno,
+and PowerVR budget/mid-range phones. Vulkan 1.2/1.3 features (dynamic
+rendering, timeline semaphores, descriptor indexing / bindless, BDA) are
+either absent, emulated, or buggy on huge chunks of real indie-game
+devices.</li>
+<li><strong>Consequence:</strong>
+<ul>
+<li>No <code>timeline semaphores</code> → we use
+<strong><code>VkFence</code> per <code>FrameSlot</code> + a CPU-tracked
+monotonic <code>next_seq</code> / <code>completed_seq</code>
+clock</strong> driving <code>mu_deferred_free</code>. Same semantics,
+zero extension risk.</li>
+<li>No <code>dynamic rendering</code> → we use <strong>explicit
+<code>VkRenderPass</code> + subpasses</strong>, which is <em>actually
+better</em> for TBDR anyway because subpass merging and
+<code>subpassLoad</code> are native to Vulkan 1.1!</li>
+<li>No <code>bindless</code> → we use <strong>bindful Option A +
+D</strong>.</li>
+</ul></li>
+</ul>
+<h3 id="22-why-a-single-graphicscompute-queue--no-hidden-mutexes">2.2
+Why a Single Graphics+Compute Queue &amp; No Hidden Mutexes?</h3>
+<ul>
+<li><strong>Reality:</strong> Most mobile SoCs either expose one real
+hardware queue or time-slice multiple queues over the same shader cores.
+Cross-queue barriers add ownership-transfer bugs and overhead for almost
+zero gain on small indie games.</li>
+<li><strong>Consequence:</strong> <code>Ctx</code> is externally
+synchronized. Zero locks in the hot path, zero queue-family ownership
+barriers, deterministic frame behavior. If you load assets on a worker
+thread, decode pixels/meshes/SPIR-V off-thread and hand raw bytes to the
+main thread for <code>buf_upload</code> /
+<code>img_upload_2d</code>.</li>
+</ul>
+<h3 id="23-why-explicit-vkrenderpass--subpasses--mem_lazy_gpu">2.3 Why
+Explicit <code>VkRenderPass</code> + Subpasses +
+<code>MEM_LAZY_GPU</code>?</h3>
+<ul>
+<li><strong>The TBDR Law:</strong> If you render your scene into an
+offscreen image in Pass A, end the pass, and sample it in Pass B for
+tonemap/bloom/hit-flash, <strong>the GPU dumps the entire image to DRAM
+and reads it back</strong>.</li>
+<li><strong>With Subpasses:</strong>
+<ol type="1">
+<li>Attach scene color (and depth) with <code>MEM_LAZY_GPU</code> +
+<code>IMG_TRANSIENT</code>.</li>
+<li>Set <code>load_op = LOAD_OP_CLEAR</code> (or
+<code>LOAD_OP_DONT_CARE</code>) and
+<code>store_op = STORE_OP_DONT_CARE</code>.</li>
+<li>Add one <code>SubpassDepDesc</code> with
+<code>VK_DEPENDENCY_BY_REGION_BIT</code>.</li>
+<li>In Subpass 1, read scene color via <code>subpassInput</code>
+(<code>subpassLoad</code>).</li>
+</ol>
+<ul>
+<li><strong>On Mali/Adreno:</strong> <code>LAZILY_ALLOCATED</code>
+memory often <strong>doesn't even back the image with real DRAM
+pages</strong>! Both Subpass 0 and Subpass 1 execute inside on-chip tile
+SRAM.</li>
+<li><strong>On Desktop / Lavapipe (where
+<code>lazy_mem=0</code>):</strong> <code>img_create</code> silently
+falls back to <code>VMA_MEMORY_USAGE_GPU_ONLY</code>, so your exact same
+game code runs with zero <code>#ifdef</code>s.</li>
+</ul></li>
+</ul>
+<blockquote>
+<p><strong>Never use <code>LOAD_OP_LOAD</code> on mobile unless you
+truly need yesterday's pixels.</strong> Even a tiny transparent overlay
+pass that accidentally sets <code>LOAD_OP_LOAD</code> forces a
+full-screen DRAM read into tile SRAM.</p>
+</blockquote>
+<h3 id="24-why-descriptors-option-a--d">2.4 Why Descriptors
+<strong>Option A + D</strong>?</h3>
+<p>Every game uses the exact same shader contract defined in
+<code>shaders/mu_vk_mobile_common.glsl</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Set</th>
+<th>Macro</th>
+<th>Allocation</th>
+<th>Lifetime</th>
+<th>What Lives Here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0</code></td>
+<td><code>MU_SET_FRAME</code></td>
+<td><code>desc_alloc_persist</code></td>
+<td>Whole game / level</td>
+<td><code>FrameUBO</code> (<code>b0</code>), shadow map
+(<code>b1</code>), global env/LUT (<code>b2</code>,
+<code>b3</code>)</td>
+</tr>
+<tr>
+<td><code>1</code></td>
+<td><code>MU_SET_MATERIAL</code></td>
+<td><code>desc_alloc_persist</code> <strong>OR</strong>
+<code>desc_alloc_frame</code></td>
+<td>Asset lifetime <strong>OR</strong> 1 frame</td>
+<td>Albedo (<code>b0</code>), normal (<code>b1</code>), rough/metal
+(<code>b2</code>), aux (<code>b3</code>), <code>MatUBO</code>
+(<code>b4</code>), <code>subpassInput</code> (<code>b5</code>,
+<code>b6</code>)</td>
+</tr>
+<tr>
+<td><code>2</code></td>
+<td><code>MU_SET_DRAW</code></td>
+<td>Owned by <code>FrameSlot</code></td>
+<td>Automatic</td>
+<td>Dynamic UBO offset into <code>rings.ubo</code>
+(<code>cmd_bind_draw_ubo</code>)</td>
+</tr>
+<tr>
+<td><code>3</code></td>
+<td><em>(unreserved)</em></td>
+<td>—</td>
+<td>—</td>
+<td>Kept free below Vulkan 1.1 mobile min
+<code>maxBoundDescriptorSets = 4</code></td>
+</tr>
+<tr>
+<td>Push</td>
+<td><code>MU_VKM_PUSH_BYTES</code></td>
+<td>Inline CB</td>
+<td>1 draw</td>
+<td>128 B (model matrix/tint/flags/exposure)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Why this beats the alternatives for many small indie
+games:</strong></p>
+<ul>
+<li><strong>One global <code>VkPipelineLayout</code>:</strong> Switching
+from <code>hero_pipe</code> → <code>enemy_pipe</code> →
+<code>tonemap_pipe</code> → <code>ui_pipe</code> <strong>never
+invalidates <code>set 0</code></strong>. You bind <code>frame_set</code>
+once at the start of the pass and forget about it.</li>
+<li><strong>Persistent (<code>A</code>) for materials:</strong> Static
+textures/material UBOs are written <strong>once at load time</strong>.
+Zero <code>vkUpdateDescriptorSets</code> during normal draws.</li>
+<li><strong>Transient (<code>D</code>) for one-off passes:</strong> Need
+a quick tonemap <code>subpassInput</code>, hit-flash, or blur pass? Call
+<code>desc_alloc_frame(&amp;ctx, DESC_SET_MATERIAL)</code>, write it,
+bind it, forget it. When that <code>FrameSlot</code>'s fence finishes,
+<code>vkResetDescriptorPool</code> wipes all transient sets in
+<strong>O(1)</strong>—zero manual frees, zero descriptor
+update-while-pending hazards on Vulkan 1.1!</li>
+<li><strong>Why <code>cmd_push</code> always passes
+<code>VERTEX | FRAGMENT</code>:</strong> Because the shared
+<code>VkPipelineLayout</code> declares one
+<code>VkPushConstantRange</code> covering both stages
+(<code>0..128 B</code>). Passing only one stage violates
+<code>VUID-vkCmdPushConstants-offset-01796</code>. Passing both
+satisfies the spec unconditionally with <strong>zero
+branches</strong>.</li>
+<li><strong>Why each <code>FrameSlot</code> owns its own
+<code>draw_vk_set</code>:</strong> Because <code>slot-&gt;ubo.buf</code>
+is a separate <code>VkBuffer</code> per frame-in-flight so the CPU never
+overwrites UBOs the GPU is still reading. Updating
+<code>c-&gt;draw_vk_set = g_frame_draw_sets[fi]</code> in
+<code>frame_begin</code> eliminates per-frame descriptor writes
+completely.</li>
+</ul>
+<h3 id="25-why-hardware-vertexindex-input-and-optional-ssbo-pulling">2.5
+Why Hardware Vertex/Index Input (and Optional SSBO Pulling)?</h3>
+<ul>
+<li><strong>Desktop <code>mu_vk</code></strong> pulls vertices from
+SSBO/BDA everywhere—great on desktop immediate-mode caches.</li>
+<li><strong>Mobile TBDR GPUs</strong> split vertex shading into a
+<strong>binning pass</strong> (position only, before rasterizing any
+tile) and a <strong>shading pass</strong>. Hardware
+<code>VkVertexInputAttributeDescription</code> lets Mali/Adreno hardware
+skip unused attributes during binning and optimize vertex fetch
+natively.</li>
+<li><strong>Escape hatch:</strong> <code>VERTEX_LAYOUT_NONE</code> lets
+fullscreen triangles (<code>gl_VertexIndex</code>) and SSBO-pulled
+custom effects work with zero vertex buffer at all.</li>
+</ul>
+<h3 id="26-why-2-frames-in-flight--linear-bump-rings">2.6 Why 2
+Frames-in-Flight + Linear Bump Rings?</h3>
+<ul>
+<li><strong>Desktop defaults to 3 frames-in-flight</strong> for maximum
+throughput; <strong>mobile defaults to 2</strong>
+(<code>MU_VKM_FRAMES_IN_FLIGHT = 2</code>) for:
+<ol type="1">
+<li><strong>Lower touch-to-photon latency</strong> (crucial on 60 Hz
+mobile games!).</li>
+<li><strong>Half the ring VRAM</strong> (default per slot: <strong>128
+KB UBO / 4 MB VBO / 8 MB staging</strong> = ~24 MB total instead of ~36
+MB+ on desktop).</li>
+</ol></li>
+<li><strong>Why linear bump rings (<code>ubo_ring_alloc</code>,
+<code>vbo_ring_alloc</code>, <code>staging_alloc</code>)?</strong>
+<ul>
+<li>Zero <code>vkMapMemory</code>/<code>vkUnmapMemory</code> per frame
+(mapped once at init).</li>
+<li>Zero allocator fragmentation or lock overhead
+(<code>head = align_up(head, align) + size</code>).</li>
+<li>Whole ring resets to <code>head = 0</code> after the frame's
+<code>VkFence</code> signals.</li>
+</ul></li>
+<li><strong>Why a separate <code>cmd_upload</code> prologue CB?</strong>
+<ul>
+<li>You can call <code>buf_upload</code> or <code>img_upload_2d</code>
+at <em>any</em> time during the frame (even mid-render-pass!).</li>
+<li>On <code>frame_end</code>, if <code>slot-&gt;upload_open</code>,
+<code>mu_vk_mobile</code> submits <code>[cmd_upload, cmd_main]</code>
+together in <strong>one single <code>vkQueueSubmit</code></strong>—zero
+extra semaphore, zero extra fence, uploads guaranteed visible before
+Pass 0 even begins.</li>
+</ul></li>
+</ul>
+<h3 id="27-why-fence-gated-deferred-destruction">2.7 Why Fence-Gated
+Deferred Destruction?</h3>
+<p>If you destroy a <code>Buf</code>, <code>Img</code>,
+<code>ImgView</code>, <code>Pipe</code>, or persistent <code>Set</code>
+right after calling <code>draw_indexed</code>, the GPU hasn't executed
+that draw yet—immediate destruction causes GPU hangs/corruption or
+forces a full <code>vkDeviceWaitIdle</code> stall.</p>
+<ul>
+<li><code>buf_destroy</code> / <code>img_destroy</code> /
+<code>img_view_destroy</code> / <code>pipe_destroy</code> /
+<code>desc_free_persist</code>:
+<ol type="1">
+<li>Immediately free the <strong>generational handle</strong> in
+<code>mu_handle_pool</code> (so stale caller uses fail loudly in
+debug—ABA-safe via generation counter + FIFO quarantine!).</li>
+<li>Push the raw Vulkan handles + VMA alloc into
+<code>mu_deferred_free</code> keyed by
+<code>c-&gt;next_seq + 1</code>.</li>
+<li>On a later <code>frame_begin</code>, once
+<code>slot-&gt;fence</code> proves the GPU passed that <code>seq</code>,
+<code>mu_deferred_free_reap</code> destroys everything in O(k) with
+<strong>zero stalls</strong>.</li>
+</ol></li>
+</ul>
+<h3 id="28-why-precompiled-pipe--pipe_warm--vkpipelinecache">2.8 Why
+Precompiled <code>Pipe</code> + <code>pipe_warm</code> +
+<code>VkPipelineCache</code>?</h3>
+<ul>
+<li>Compiling a shader pipeline on a phone CPU can take <strong>5–80
+ms</strong>. Doing that lazily on the first explosion = visible frame
+stutter.</li>
+<li><code>pipe_warm</code> builds every pipeline variant once during
+loading.</li>
+<li><code>pipeline_cache_save</code> / <code>pipeline_cache_load</code>
+persists compiled driver microcode in a <strong><code>mu_save</code>
+container guarded by CRC32C</strong>, plus
+<code>(vendor_id, device_id, api_version, pipelineCacheUUID)</code>
+validation. If the file is corrupt or the user updated their OS/GPU
+driver, it rejects cleanly and rebuilds an empty cache—never
+crashes.</li>
+</ul>
+<h3 id="29-why-static-inline-cmdfntable-dispatch--transparent-ctx">2.9
+Why <code>static inline</code> <code>CmdFnTable</code> Dispatch &amp;
+Transparent <code>Ctx</code>?</h3>
+<ul>
+<li>Calls like <code>cmd_bind_pipe</code>, <code>cmd_push</code>,
+<code>draw_indexed</code>, <code>pass_begin</code> compile down to
+direct function-pointer jumps inside your <code>.c</code>
+file—<strong>zero wrapper function call overhead</strong>, <strong>zero
+<code>-lvulkan</code> link dependency</strong> (volk-compatible), and
+<strong>zero branches in release</strong> (all invariants are
+<code>MU_ASSERT</code>s stripped in release).</li>
+<li><strong>Zero-collision separation:</strong>
+<code>mu_vk_mobile_2d.h</code> stays optional so games that don't need a
+2D sprite batcher pay zero code/state cost.</li>
+</ul>
+<h3 id="210-why-vma-c-behind-an-extern-c-header">2.10 Why VMA (C++)
+Behind an <code>extern "C"</code> Header?</h3>
+<ul>
+<li>Writing a rock-solid Vulkan memory allocator that handles
+<code>LAZILY_ALLOCATED</code> fallback, alignment quirks across
+Mali/Adreno/Intel/NVIDIA, and sub-allocation defragmentation takes
+months.</li>
+<li>Compiling <code>mu_vk_mobile_impl.cpp</code> as C++17 gives us
+battle-tested VMA while <strong>every game stays pure, simple
+C11</strong> including <code>mu_vk_mobile.h</code>.</li>
+</ul>
+<h3 id="211-why-android-surface-pre-rotation--swapchain_detach">2.11 Why
+Android Surface Pre-Rotation &amp; <code>swapchain_detach</code>?</h3>
+<ul>
+<li>Android phones rotate physically (portrait ↔︎ landscape). If you
+ignore <code>surface_caps.currentTransform</code> and ask the OS
+compositor to rotate your swapchain, Android performs a
+<strong>full-screen extra blit every single frame</strong>—burning
+battery and adding latency.</li>
+<li><code>mu_vk_mobile</code> creates the swapchain at the native
+<code>currentTransform</code> and gives you
+<code>pre_rotate_mat4(ctx.swap_transform, mat)</code> so you multiply it
+into your projection matrix once per frame (<strong>zero blit
+cost</strong>).</li>
+<li>When the user presses Home (<code>APP_CMD_TERM_WINDOW</code>),
+<code>swapchain_detach</code> cleanly tears down <em>only</em> the
+swapchain, swapchain <code>ImgView</code>s, and swapchain-referencing
+<code>Fb</code>s—<strong>keeping all <code>Pipe</code>s,
+<code>Pass</code>es, textures, meshes, and game state warm in
+memory</strong>. Returning to the game
+(<code>APP_CMD_INIT_WINDOW</code>) is instant.</li>
+</ul>
+<h3 id="212-how-externalmu_lib-powers-everything">2.12 How
+<code>external/mu_lib</code> Powers Everything</h3>
+<table>
+<thead>
+<tr>
+<th>Subsystem</th>
+<th><code>mu_lib</code> Primitive</th>
+<th>Why It Fits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Handle tables (<code>Buf</code>, <code>Img</code>,
+<code>ImgView</code>, <code>Sampler</code>, <code>Pass</code>,
+<code>Fb</code>, <code>Pipe</code>, <code>Set</code>)</td>
+<td><code>mu_handle_pool.h</code></td>
+<td>Dense contiguous storage + 64-bit <code>(slot, gen)</code> ABA-safe
+handles + FIFO quarantine</td>
+</tr>
+<tr>
+<td><code>Pass</code>, <code>Fb</code>, <code>Sampler</code> caches</td>
+<td><code>mu_swiss_map.h</code></td>
+<td>SIMD-accelerated 64-bit hash map; O(1) lookup, zero re-creation</td>
+</tr>
+<tr>
+<td>GPU object retirement</td>
+<td><code>mu_deferred_free.h</code></td>
+<td>Monotonic circular queue (<code>reap(completed_seq)</code>) — zero
+per-frame sorting or scanning</td>
+</tr>
+<tr>
+<td>Per-frame CPU scratch</td>
+<td><code>mu_frame_allocator.h</code></td>
+<td>One linear <code>mu_frame_arena</code> per <code>FrameSlot</code>,
+reset on fence wait — zero frame <code>malloc</code></td>
+</tr>
+<tr>
+<td>Pipeline cache persistence</td>
+<td><code>mu_save.h</code></td>
+<td>Versioned chunk format + hardware/SW CRC32C integrity check</td>
+</tr>
+<tr>
+<td>Input seam</td>
+<td><code>mu_input.h</code></td>
+<td>Identical <code>MuInputState</code> struct as desktop
+<code>mu_vk</code></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2
+id="3-desktop-development-workflow-build-on-desktop-ship-on-mobile">3.
+Desktop Development Workflow ("Build on Desktop, Ship on Mobile")</h2>
+<p>Because <code>mu_vk_mobile</code> runs cleanly on <strong>Linux
+desktop Vulkan (Intel/AMD/NVIDIA/lavapipe)</strong> AND <strong>Android
+arm64-v8a (Mali/Adreno)</strong> through the exact same
+<code>mu_platform_mobile.h</code> seam, your day-to-day workflow is
+ultra-fast:</p>
+<ol type="1">
+<li><strong>Daily coding (desktop, &lt;1 s turnaround):</strong>
+<ul>
+<li>Compile with <code>-Wall -Wextra -Werror</code> and link
+<code>mu_platform_headless.c</code> (or a thin desktop surface
+runner).</li>
+<li>Enable <code>cd.enable_validation = true</code> → <strong>full
+<code>VK_LAYER_KHRONOS_validation</code></strong> catches every barrier,
+layout, push-range, and lifetime bug instantly.</li>
+</ul></li>
+<li><strong>Real device check (push in seconds):</strong>
+<ul>
+<li>Cross-compile with NDK <code>aarch64-linux-android30-clang</code> /
+<code>clang++</code> (or package with
+<code>mu_platform_android_game.c</code> for GameActivity APK).</li>
+<li>Verify on actual Mali/Adreno silicon.</li>
+</ul></li>
+</ol>
+<h3 id="the-3-things-desktop-will-lie-to-you-about">The 3 Things Desktop
+Will <em>Lie</em> to You About</h3>
+<table>
+<thead>
+<tr>
+<th>Trap</th>
+<th>On Desktop</th>
+<th>On Mobile (Real Device)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>MEM_LAZY_GPU</code> /
+<code>STORE_OP_DONT_CARE</code></strong></td>
+<td><code>lazy_mem=0</code>; desktop GPUs silently allocate real VRAM
+and hide wasted bandwidth.</td>
+<td><code>lazy_mem=1</code> (verified on Mali-G57 MC2!); forgetting
+<code>STORE_OP_DONT_CARE</code> or using <code>LOAD_OP_LOAD</code>
+silently tanks FPS &amp; heats the phone.</td>
+</tr>
+<tr>
+<td><strong>Validation layer availability</strong></td>
+<td>Usually installed (<code>validation=1</code>).</td>
+<td>Often absent (<code>validation=0</code>) on stock phones unless you
+bundle <code>libVkLayer_khronos_validation.so</code> in debug APKs.</td>
+</tr>
+<tr>
+<td><strong>Pre-rotation &amp; suspend/resume</strong></td>
+<td>Windows rarely rotate or destroy surfaces mid-game.</td>
+<td>Phones fire <code>APP_CMD_TERM_WINDOW</code> on every phone
+call/tab-switch and report
+<code>PRE_TRANSFORM_90</code>/<code>270</code> in landscape.</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Golden rule:</strong> Always test <strong>logic &amp; Vulkan
+spec legality</strong> on desktop with validation ON, and test
+<strong>performance, <code>lazy_mem=1</code>, rotation, and
+lifecycle</strong> on a connected phone.</p>
+</blockquote>
+<hr />
+<h2 id="4-how-to-build-any-kind-of-game-with-mu_vk_mobile">4. How to
+Build <em>Any</em> Kind of Game with <code>mu_vk_mobile</code></h2>
+<p>Below are copy-pasteable architectural recipes using the exact
+<code>mu_vk_mobile</code> API.</p>
+<h3 id="41-2d-games-platformer-roguelike-bullet-hell-visual-novel">4.1
+2D Games (Platformer, Roguelike, Bullet Hell, Visual Novel)</h3>
+<p>Use the optional <a
+href="file:///home/lk/newrenderer/mu_vk_mobile/mu_vk_mobile_2d.h">mu_vk_mobile_2d.h</a>
+batcher—draws thousands of sprites in 1–2 draw calls with zero heap
+allocations:</p>
+<ul>
+<li><strong>Pass:</strong> 1 single-subpass <code>Pass</code> targeting
+swapchain (<code>LOAD_OP_CLEAR</code>,
+<code>STORE_OP_STORE</code>).</li>
+<li><strong>Pipeline:</strong> <code>VERTEX_LAYOUT_POS2_UV2_COL4</code>,
+<code>BLEND_ALPHA</code> (or <code>BLEND_PREMUL</code>),
+<code>CULL_NONE</code>, <code>depth_test = false</code>.</li>
+<li><strong>Frame loop:</strong></li>
+</ul>
+<div class="sourceCode" id="cb3"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>batch2d_init<span class="op">(&amp;</span>batch<span class="op">,</span> <span class="op">&amp;</span>ctx<span class="op">,</span> <span class="dv">2048</span><span class="op">);</span> <span class="co">/* once at load */</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="co">/* each frame inside pass_begin..pass_end: */</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>cmd_bind_set<span class="op">(&amp;</span>ctx<span class="op">.</span>cmd<span class="op">,</span> MU_SET_FRAME<span class="op">,</span> frame_set<span class="op">);</span>   <span class="co">/* ortho proj in FrameUBO */</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>batch2d_begin<span class="op">(&amp;</span>batch<span class="op">,</span> sprite_pipe<span class="op">,</span> atlas_set<span class="op">);</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> <span class="op">(</span><span class="dt">uint32_t</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> entity_count<span class="op">;</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>    batch2d_quad<span class="op">(&amp;</span>batch<span class="op">,</span> e<span class="op">[</span>i<span class="op">].</span>x<span class="op">,</span> e<span class="op">[</span>i<span class="op">].</span>y<span class="op">,</span> e<span class="op">[</span>i<span class="op">].</span>w<span class="op">,</span> e<span class="op">[</span>i<span class="op">].</span>h<span class="op">,</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>                 e<span class="op">[</span>i<span class="op">].</span>u0<span class="op">,</span> e<span class="op">[</span>i<span class="op">].</span>v0<span class="op">,</span> e<span class="op">[</span>i<span class="op">].</span>u1<span class="op">,</span> e<span class="op">[</span>i<span class="op">].</span>v1<span class="op">,</span> e<span class="op">[</span>i<span class="op">].</span>rgba<span class="op">);</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>batch2d_set_material<span class="op">(&amp;</span>batch<span class="op">,</span> ui_font_atlas_set<span class="op">);</span>   <span class="co">/* auto-flushes only when atlas changes */</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>batch2d_rect<span class="op">(&amp;</span>batch<span class="op">,</span> <span class="dv">16</span><span class="op">,</span> <span class="dv">16</span><span class="op">,</span> <span class="dv">200</span><span class="op">,</span> <span class="dv">20</span><span class="op">,</span> <span class="bn">0xFF44CC44</span><span class="bu">u</span><span class="op">);</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>batch2d_end<span class="op">(&amp;</span>batch<span class="op">);</span></span></code></pre></div>
+<ul>
+<li><strong>Why fast on mobile:</strong> Single 16-bit static index
+buffer, vertices stream straight into mapped <code>rings.vertex</code>,
+zero <code>VkBuffer</code> churn, tiny 20 B vertex = fast TBDR
+binning.</li>
+</ul>
+<h3
+id="42-forward-stylized-3d-games-low-poly-third-person-racing-fps">4.2
+Forward Stylized 3D Games (Low-Poly, Third-Person, Racing, FPS)</h3>
+<ul>
+<li><strong>Pass:</strong> 1 subpass with <strong>color
+(swapchain)</strong> + <strong>depth
+(<code>FORMAT_D24_UNORM_S8_UINT</code> or <code>FORMAT_D16_UNORM</code>,
+<code>MEM_LAZY_GPU</code>, <code>IMG_TRANSIENT</code>,
+<code>LOAD_OP_CLEAR</code>, <code>STORE_OP_DONT_CARE</code>)</strong>.
+<ul>
+<li><em>Tip:</em> Prefer <code>FORMAT_D16_UNORM</code> on mobile if your
+near/far ratio allows it—half the tile SRAM &amp; bandwidth!</li>
+</ul></li>
+<li><strong>Pipeline:</strong>
+<code>VERTEX_LAYOUT_POS3_NORM3_UV2</code>, <code>CULL_BACK</code>,
+<code>depth_test = true</code>, <code>depth_write = true</code>.</li>
+<li><strong>Sets:</strong>
+<ul>
+<li><code>set 0</code>: <code>frame_set</code> (camera
+<code>viewProj</code>, sun direction, shadow map if any).</li>
+<li><code>set 1</code>: <code>material.set</code> (albedo, normal,
+<code>MatUBO</code>). <strong>Sort meshes by material</strong> to
+minimize <code>set 1</code> binds!</li>
+<li><code>set 2</code>: <code>ubo_ring_write</code> +
+<code>cmd_bind_draw_ubo</code> for per-object matrices/bones.</li>
+<li><code>cmd_push</code>: tiny per-draw flags/hit-flash/tint (up to 128
+B).</li>
+</ul></li>
+</ul>
+<div class="sourceCode" id="cb4"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>cmd_bind_pipe<span class="op">(&amp;</span>ctx<span class="op">.</span>cmd<span class="op">,</span> mesh_pipe<span class="op">);</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>cmd_bind_set<span class="op">(&amp;</span>ctx<span class="op">.</span>cmd<span class="op">,</span> MU_SET_FRAME<span class="op">,</span> frame_set<span class="op">);</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>cmd_bind_set<span class="op">(&amp;</span>ctx<span class="op">.</span>cmd<span class="op">,</span> MU_SET_MATERIAL<span class="op">,</span> mat_set<span class="op">);</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> <span class="op">(</span><span class="dt">uint32_t</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> mesh_count<span class="op">;</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint32_t</span> off <span class="op">=</span> ubo_ring_write<span class="op">(&amp;</span>ctx<span class="op">,</span> <span class="op">&amp;</span>draws<span class="op">[</span>i<span class="op">],</span> <span class="kw">sizeof</span><span class="op">(</span>DrawUBO<span class="op">));</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    cmd_bind_draw_ubo<span class="op">(&amp;</span>ctx<span class="op">.</span>cmd<span class="op">,</span> off<span class="op">);</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    cmd_push<span class="op">(&amp;</span>ctx<span class="op">.</span>cmd<span class="op">,</span> <span class="op">&amp;</span>pcs<span class="op">[</span>i<span class="op">],</span> <span class="kw">sizeof</span><span class="op">(</span>PC<span class="op">));</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>    cmd_bind_vb<span class="op">(&amp;</span>ctx<span class="op">.</span>cmd<span class="op">,</span> <span class="dv">0</span><span class="bu">u</span><span class="op">,</span> meshes<span class="op">[</span>i<span class="op">].</span>vb<span class="op">,</span> <span class="dv">0</span><span class="bu">u</span><span class="op">);</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>    cmd_bind_ib<span class="op">(&amp;</span>ctx<span class="op">.</span>cmd<span class="op">,</span> meshes<span class="op">[</span>i<span class="op">].</span>ib<span class="op">,</span> <span class="dv">0</span><span class="bu">u</span><span class="op">,</span> INDEX_U16<span class="op">);</span></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>    draw_indexed<span class="op">(&amp;</span>ctx<span class="op">.</span>cmd<span class="op">,</span> meshes<span class="op">[</span>i<span class="op">].</span>idx_count<span class="op">,</span> <span class="dv">1</span><span class="bu">u</span><span class="op">,</span> <span class="dv">0</span><span class="bu">u</span><span class="op">,</span> <span class="dv">0</span><span class="op">,</span> <span class="dv">0</span><span class="bu">u</span><span class="op">);</span></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<h3
+id="43-multi-subpass-tbdr-post-fx-tonemap-hit-flash-color-grading-deferred-lite">4.3
+Multi-Subpass TBDR Post-FX (Tonemap, Hit-Flash, Color Grading,
+Deferred-Lite)</h3>
+<p>Keep it <strong>inside one <code>Pass</code></strong> so intermediate
+buffers stay in SRAM:</p>
+<ul>
+<li><strong>Attachment 0:</strong> Scene color
+(<code>FORMAT_R16G16B16A16_SFLOAT</code> or <code>R8G8B8A8_UNORM</code>,
+<code>IMG_COLOR_ATT | IMG_INPUT_ATT | IMG_TRANSIENT</code>,
+<code>MEM_LAZY_GPU</code>, <code>LOAD_OP_CLEAR</code>,
+<code>STORE_OP_DONT_CARE</code>).</li>
+<li><strong>Attachment 1:</strong> Depth (<code>MEM_LAZY_GPU</code>,
+<code>STORE_OP_DONT_CARE</code>).</li>
+<li><strong>Attachment 2:</strong> Swapchain output
+(<code>LOAD_OP_DONT_CARE</code>, <code>STORE_OP_STORE</code>).</li>
+<li><strong>Dependency:</strong> <code>0 → 1</code> with
+<code>VK_DEPENDENCY_BY_REGION_BIT</code>.</li>
+<li><strong>Subpass 0:</strong> Render 3D/2D scene into Att 0 + Att
+1.</li>
+<li><strong>Subpass 1:</strong> <code>pass_next_subpass</code>, bind
+<code>tonemap_pipe</code> (<code>VERTEX_LAYOUT_NONE</code>), allocate
+transient set with <code>desc_alloc_frame</code>, call
+<code>desc_write_input(&amp;ctx, s, MU_BIND_MAT_INPUT0, v_scene)</code>,
+push <code>{exposure, flash}</code>,
+<code>draw_n(&amp;ctx.cmd, 3)</code>.</li>
+<li><em>(This exact pattern is already verified pixel-for-pixel in <a
+href="file:///home/lk/newrenderer/mu_vk_mobile/tests/test_headless.c">test_headless.c</a>
+on both Intel UHD and Mali-G57 MC2!)</em></li>
+</ul>
+<h3 id="44-hud-ui--text-overlays">4.4 HUD, UI &amp; Text Overlays</h3>
+<p>Draw UI <strong>in the final subpass</strong>, <em>after</em>
+tonemap/post-FX, directly into the swapchain attachment:</p>
+<ul>
+<li>Why? Crisp sRGB UI untouched by bloom/exposure, and <strong>no extra
+render pass</strong>!</li>
+<li>Upload font atlas once via <code>img_upload_2d</code> (for live
+dynamic textures like spectrograms/minimaps, re-upload via
+<code>img_upload_2d</code> at the top of the frame).</li>
+<li>Use <code>Batch2D</code> with <code>BLEND_ALPHA</code> and
+<code>depth_test = false</code>.</li>
+</ul>
+<h3 id="45-particles-trails--ribbons">4.5 Particles, Trails &amp;
+Ribbons</h3>
+<ul>
+<li>Pre-create zero persistent vertex buffers!</li>
+<li>Every frame, write active particles into <code>vbo_ring_alloc</code>
+(or <code>Batch2D</code>), bind <code>BLEND_ADD</code> pipeline
+(<code>depth_test = true</code>, <code>depth_write = false</code>).</li>
+<li>Keep particle overdraw tight on mobile—<strong>overdraw kills mobile
+fill-rate far faster than triangle count</strong>.</li>
+</ul>
+<h3 id="46-fullscreen-shaders-procedural-skies--menu-backgrounds">4.6
+Fullscreen Shaders, Procedural Skies &amp; Menu Backgrounds</h3>
+<ul>
+<li>Use <code>VERTEX_LAYOUT_NONE</code> and a 3-vertex fullscreen
+triangle (<code>gl_VertexIndex</code>):</li>
+</ul>
+<div class="sourceCode" id="cb5"><pre
+class="sourceCode glsl"><code class="sourceCode glsl"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="dt">vec2</span> pos <span class="op">=</span> <span class="dt">vec2</span><span class="op">((</span>gl_VertexIndex <span class="op">&lt;&lt;</span> <span class="dv">1</span><span class="op">)</span> <span class="op">&amp;</span> <span class="dv">2</span><span class="op">,</span> gl_VertexIndex <span class="op">&amp;</span> <span class="dv">2</span><span class="op">);</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="bu">gl_Position</span> <span class="op">=</span> <span class="dt">vec4</span><span class="op">(</span>pos <span class="op">*</span> <span class="fl">2.0</span> <span class="op">-</span> <span class="fl">1.0</span><span class="op">,</span> <span class="fl">0.0</span><span class="op">,</span> <span class="fl">1.0</span><span class="op">);</span></span></code></pre></div>
+<ul>
+<li>Call <code>draw_n(&amp;ctx.cmd, 3)</code>—no vertex buffer, no index
+buffer, zero wasted quad diagonal overdraw!</li>
+</ul>
+<h3 id="47-when-to-use-desktop-mu_vk-instead-of-mu_vk_mobile">4.7 When
+to Use Desktop <code>mu_vk/</code> Instead of
+<code>mu_vk_mobile/</code></h3>
+<p>Pick the right tool cleanly:</p>
+<ul>
+<li><strong>Use <code>mu_vk_mobile/</code></strong> when: targeting
+Android (or cross-platform indie 2D/stylized 3D games), shipping on
+Vulkan 1.1 hardware, wanting lowest boilerplate and automatic TBDR
+friendliness.</li>
+<li><strong>Use desktop <code>mu_vk/</code></strong> when: targeting
+PC-only Vulkan 1.3 GPUs (RDNA2+/RTX 20+/Arc) that need huge bindless
+texture heaps (65k SRVs), GPU-driven MDI indirect drawing, BDA pulled
+geometry, timeline semaphores, or complex multi-pass compute
+graphs.</li>
+</ul>
+<hr />
+<h2 id="5-exact-frame-timeline-start-to-finish">5. Exact Frame Timeline
+(Start to Finish)</h2>
+<div class="mermaid">
+sequenceDiagram
+    participant Game as Game Code
+    participant Ctx as mu_vk_mobile (CPU)
+    participant GPU as Vulkan 1.1 Queue
+
+    Game->>Ctx: frame_begin(&ctx)
+    Ctx->>GPU: vkWaitForFences(slot.fence)
+    Ctx->>Ctx: reap mu_deferred_free(completed_seq)<br/>reset cmd_pool, transient desc_pool, rings, cpu_arena
+    Ctx->>GPU: vkAcquireNextImageKHR (if swapchain attached)
+    Game->>Ctx: buf_upload / img_upload_2d (optional; records cmd_upload)
+    Game->>Ctx: pass_begin -> cmd_bind_pipe/set -> draw_indexed
+    Game->>Ctx: pass_next_subpass -> desc_alloc_frame -> draw_n(3)
+    Game->>Ctx: pass_end
+    Game->>Ctx: frame_end(&ctx)
+    Ctx->>GPU: 1x vkQueueSubmit([cmd_upload?, cmd_main], signal fence)
+    Ctx->>GPU: vkQueuePresentKHR (if swapchain attached)
+</div>
+<hr />
+<h2 id="6-ten-golden-rules-pin-this-next-to-your-editor">6. Ten Golden
+Rules (Pin This Next to Your Editor)</h2>
+<ol type="1">
+<li><strong>Always <code>LOAD_OP_CLEAR</code> or
+<code>LOAD_OP_DONT_CARE</code></strong> — never
+<code>LOAD_OP_LOAD</code> unless unavoidable.</li>
+<li><strong>Always <code>STORE_OP_DONT_CARE</code> +
+<code>MEM_LAZY_GPU</code></strong> on depth, MSAA, and intermediate
+subpass color attachments.</li>
+<li><strong>Never write a shader that ignores
+<code>mu_vk_mobile_common.glsl</code></strong> — keep
+<code>set 0 / 1 / 2</code> identical across every game so materials
+&amp; post-FX stay reusable.</li>
+<li><strong>Warm all pipelines during loading
+(<code>pipe_warm</code>)</strong> and persist the cache on
+<code>save_state</code> / shutdown
+(<code>pipeline_cache_save</code>).</li>
+<li><strong>Never call <code>vkDeviceWaitIdle</code> during
+gameplay</strong> — destroy resources freely via <code>*_destroy</code>;
+<code>mu_deferred_free</code> handles timing.</li>
+<li><strong>Stream dynamic data via <code>ubo_ring_write</code> /
+<code>vbo_ring_alloc</code></strong>, never by creating/destroying
+<code>Buf</code>s each frame.</li>
+<li><strong>Sort draws by <code>Pipe</code> → <code>Set 1</code>
+(material)</strong> — <code>cmd_bind_pipe</code> skips redundant binds
+automatically.</li>
+<li><strong>Use <code>desc_alloc_frame</code> for transient/post-FX
+sets</strong>, <code>desc_alloc_persist</code> for static
+materials.</li>
+<li><strong>Apply
+<code>pre_rotate_mat4(ctx.swap_transform, proj)</code></strong> on
+Android so rotation costs zero blits.</li>
+<li><strong>Validate on desktop (<code>enable_validation = true</code>),
+profile on a real phone</strong> — desktop cannot show you Mali/Adreno
+DRAM cliffs or <code>lazy_mem=1</code> behavior.</li>
+</ol>
+
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  const dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  mermaid.initialize({ startOnLoad: true, theme: dark ? 'dark' : 'default' });
+</script>
+
+</body>
+</html>
