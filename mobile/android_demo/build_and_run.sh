@@ -20,6 +20,7 @@ ln -sf /usr/include/volk.h "$VOLK_INC/volk.h"
 echo "[1/5] Compiling Vulkan 1.1 shaders..."
 glslc --target-env=vulkan1.1 -I"$ROOT/shaders" "$DEMO/shaders/sprite2d.vert" -o "$OUT/apk/assets/shaders/sprite2d.vert.spv"
 glslc --target-env=vulkan1.1 -I"$ROOT/shaders" "$DEMO/shaders/sprite2d.frag" -o "$OUT/apk/assets/shaders/sprite2d.frag.spv"
+glslc --target-env=vulkan1.1 -I"$ROOT/shaders" "$DEMO/shaders/hud.frag"      -o "$OUT/apk/assets/shaders/hud.frag.spv"
 glslc --target-env=vulkan1.1 -I"$ROOT/shaders" "$DEMO/shaders/tonemap.vert"  -o "$OUT/apk/assets/shaders/tonemap.vert.spv"
 glslc --target-env=vulkan1.1 -I"$ROOT/shaders" "$DEMO/shaders/tonemap.frag"  -o "$OUT/apk/assets/shaders/tonemap.frag.spv"
 
@@ -30,12 +31,13 @@ INCS=(-I"$REPO/external/mu_lib" -I"$ROOT" -I"$REPO/external" -I"$GLUE" -I"$VOLK_
 
 "$CC"  -std=c11 -O2 -fPIC -w -I"$VOLK_INC" -c /usr/include/volk.c -o "$OUT/volk.o"
 "$CC"  -std=c11 -O2 -fPIC -w -I"$GLUE" -c "$GLUE/android_native_app_glue.c" -o "$OUT/glue.o"
+"$CC"  -std=c11 -O2 -fPIC -w -I"$REPO/external/mu_lib" -c "$REPO/external/mu_lib/mu/mu_profile.c" -o "$OUT/mu_profile.o"
 "$CXX" -std=c++17 -O2 -fPIC -Wall -Wextra -Werror "${INCS[@]}" -c "$ROOT/mu_vk_mobile_impl.cpp" -o "$OUT/mu_vk_mobile_impl.o"
 "$CC"  -std=c11 -O2 -fPIC -Wall -Wextra -Werror "${INCS[@]}" -c "$ROOT/mu_platform_android_native.c" -o "$OUT/mu_platform_android_native.o"
 "$CC"  -std=c11 -O2 -fPIC -Wall -Wextra -Werror "${INCS[@]}" -c "$DEMO/android_demo.c" -o "$OUT/android_demo.o"
 
 "$CXX" -shared -fPIC -u ANativeActivity_onCreate \
-    "$OUT/volk.o" "$OUT/glue.o" "$OUT/mu_vk_mobile_impl.o" \
+    "$OUT/volk.o" "$OUT/glue.o" "$OUT/mu_profile.o" "$OUT/mu_vk_mobile_impl.o" \
     "$OUT/mu_platform_android_native.o" "$OUT/android_demo.o" \
     -o "$OUT/apk/lib/arm64-v8a/libvkm_demo.so" \
     -landroid -llog -ldl -lm -static-libstdc++

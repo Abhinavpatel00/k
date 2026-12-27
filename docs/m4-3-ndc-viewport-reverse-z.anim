@@ -1,0 +1,243 @@
+// M4.3 — NDC, viewport coordinates, clipping/culling, and reverse-Z
+// Render from the mu_anim repo:
+//   VK_ICD_FILENAMES=/usr/local/share/vulkan/icd.d/lvp_icd.x86_64.json \
+//     ./build/bin/anim_dsl /home/lk/newrenderer/docs/m4-3-ndc-viewport-reverse-z.anim \
+//     --video /home/lk/newrenderer/docs/m4-3-ndc-viewport-reverse-z.mp4
+
+scene { bg: #050B16 -> #07111F, tonemap: agx, fps: 30, blur: 1, grain: 0.0, bloom: 0.35 }
+
+WHITE  = #F8FAFC
+MUTED  = #94A3B8
+DIM    = #64748B
+CYAN   = #38BDF8
+GREEN  = #34D399
+AMBER  = #F59E0B
+RED    = #FB7185
+PURPLE = #A78BFA
+PANEL  = #0B172A
+PANEL2 = #0F1E35
+
+// =====================================================================
+// ACT 1 — Clip space -> NDC -> viewport (negative-height Y flip)
+// =====================================================================
+
+title1 = text("NDC -> Viewport", 0.46).pos(0, 2.92).fill(WHITE)
+sub1   = text("mu_vk pass_begin sets viewport = (x, y+h, w, -h)", 0.21).pos(0, 2.38).fill(MUTED)
+
+vp_bg  = round_rect(6.3, 3.6, 0.12).pos(-3.15, -0.55).fill(PANEL).stroke(#475569, 1.8)
+info_bg = round_rect(6.0, 3.6, 0.15).pos(3.35, -0.55).fill(PANEL2).stroke(#475569, 1.6)
+
+ax_x = line((-6.15, -0.55), (-0.15, -0.55)).stroke(#334155, 1.4).dash(8, 5)
+ax_y = line((-3.15, 1.15), (-3.15, -2.25)).stroke(#334155, 1.4).dash(8, 5)
+ctr  = dot(pos: (-3.15, -0.55), r: 0.055).fill(#CBD5E1)
+
+ndc_lbl = text("NDC square: x, y in [-1, 1]", 0.17).pos(-3.15, 1.52).fill(CYAN)
+ndc_tl  = text("(-1, +1)", 0.15).pos(-5.66, 0.96).fill(DIM)
+ndc_br  = text("(+1, -1)", 0.15).pos(-0.65, -2.07).fill(DIM)
+px_tl   = text("screen (0, 0)", 0.14).pos(-5.45, 1.12).fill(DIM)
+px_br   = text("screen (W, H)", 0.14).pos(-1.05, -2.22).fill(DIM)
+
+// The visible front-facing triangle in Y-up NDC: CCW.
+tri = polygon([(-5.10, -1.49), (-1.20, -1.49), (-3.15, 0.57)]).fill(#34D39930).stroke(GREEN, 3.0)
+tri_lbl = text("CCW in Y-up NDC = front face", 0.18).pos(-3.15, -1.78).fill(GREEN)
+
+y_arrow = arrow((-4.85, 0.05), (-4.85, 0.95), 0.18, 0.10).stroke(GREEN, 2.4)
+y_lbl   = text("+Y up", 0.18).pos(-5.33, 0.52).fill(GREEN)
+x_arrow = arrow((-5.95, -1.95), (-5.05, -1.95), 0.18, 0.10).stroke(CYAN, 2.2)
+x_lbl   = text("+X right", 0.16).pos(-4.18, -1.95).fill(CYAN)
+
+i0 = text("NDC -> viewport", 0.27).pos(3.35, 0.95).fill(CYAN)
+i1 = text("NDC x, y in [-1, 1]; z in [0, 1]", 0.19).pos(3.35, 0.48).fill(WHITE)
+i2 = text("pass_begin viewport: (x, y+h, w, -h)", 0.17).pos(3.35, 0.10).fill(#CBD5E1)
+i3 = text("-height  =>  NDC +Y is UP", 0.21).pos(3.35, -0.34).fill(GREEN)
+i4 = text("screen / gl_FragCoord Y stays top-down", 0.17).pos(3.35, -0.72).fill(MUTED)
+i5 = text("x_px = (ndc.x * 0.5 + 0.5) * W", 0.18).pos(3.35, -1.28).fill(CYAN)
+i6 = text("y_px = (0.5 - ndc.y * 0.5) * H", 0.18).pos(3.35, -1.62).fill(CYAN)
+i7 = text("NDC (0,0) -> pixel (W/2, H/2)", 0.16).pos(3.35, -2.02).fill(DIM)
+
+play(1.0s) { write(title1); fade_in(sub1, vp_bg, info_bg) }
+~0.25
+play(0.9s) { fade_in(ax_x, ax_y, ctr, ndc_lbl, ndc_tl, ndc_br, px_tl, px_br, i0, i1, i2) }
+~0.15
+play(1.0s) { fade_in(i3, i4, i5, i6, i7); grow_arrow(y_arrow, x_arrow); fade_in(y_lbl, x_lbl) }
+~0.25
+play(1.0s) { grow(tri); fade_in(tri_lbl) }
+~2.6
+play(0.8s) {
+    fade_out(title1, sub1, vp_bg, info_bg, ax_x, ax_y, ctr, ndc_lbl, ndc_tl, ndc_br,
+             px_tl, px_br, tri, tri_lbl, y_arrow, y_lbl, x_arrow, x_lbl,
+             i0, i1, i2, i3, i4, i5, i6, i7)
+}
+~0.3
+
+// =====================================================================
+// ACT 2 — Clipped (still drawn) vs Culled (wrong winding)
+// =====================================================================
+
+title2 = text("Clip vs Cull", 0.46).pos(0, 2.92).fill(WHITE)
+sub2   = text("Outside NDC is clipped; wrong winding is culled", 0.21).pos(0, 2.38).fill(MUTED)
+
+left_bg  = round_rect(5.9, 3.5, 0.12).pos(-3.10, -0.55).fill(PANEL).stroke(#475569, 1.6)
+right_bg = round_rect(5.9, 3.5, 0.12).pos(3.10, -0.55).fill(PANEL).stroke(#475569, 1.6)
+
+lh = text("CLIPPED", 0.25).pos(-3.10, 0.93).fill(CYAN)
+rh = text("CULLED", 0.25).pos(3.10, 0.93).fill(RED)
+
+// Left: quad extending above the viewport; dashed part is outside.
+outline = polygon([(-4.575, 0.45), (-1.625, 0.45), (-1.625, 2.02), (-4.575, 2.02)]).fill(#00000000).stroke(CYAN, 2.0).dash(8, 5)
+clip_poly = polygon([(-4.575, 0.45), (-1.625, 0.45), (-1.625, 1.20), (-4.575, 1.20)]).fill(#38BDF833).stroke(CYAN, 2.8)
+out_lbl = text("outside [-1, 1]", 0.16).pos(-3.10, 1.67).fill(DIM)
+l1 = text("inside [-1, 1]: still drawn", 0.18).pos(-3.10, -0.28).fill(WHITE)
+l2 = text("outside: clipped, not culled", 0.18).pos(-3.10, -0.70).fill(CYAN)
+l3 = text("geometry survives, part is cut off", 0.15).pos(-3.10, -1.08).fill(MUTED)
+
+// Right: same region, but vertices listed clockwise in Y-up NDC.
+ctri = polygon([(4.575, -1.35), (1.625, -1.35), (3.10, 0.54)]).fill(#FB718530).stroke(RED, 2.8)
+x1 = line((2.28, -1.05), (3.92, 0.25)).stroke(RED, 3.0)
+x2 = line((3.92, -1.05), (2.28, 0.25)).stroke(RED, 3.0)
+r1 = text("clockwise in Y-up NDC", 0.18).pos(3.10, -1.72).fill(RED)
+r2 = text("CULL_BACK drops it before raster", 0.15).pos(3.10, -2.08).fill(MUTED)
+
+play(1.0s) { write(title2); fade_in(sub2, left_bg, right_bg) }
+~0.2
+play(0.9s) { fade_in(lh, l2); fade_in(outline); grow(clip_poly); fade_in(out_lbl) }
+~0.6
+play(0.9s) { fade_in(l1, l3) }
+~0.9
+play(1.0s) { fade_in(rh); grow(ctri); fade_in(x1, x2, r1, r2) }
+~2.4
+play(0.8s) {
+    fade_out(title2, sub2, left_bg, right_bg, lh, rh, outline, clip_poly, out_lbl,
+             l1, l2, l3, ctri, x1, x2, r1, r2)
+}
+~0.3
+
+// =====================================================================
+// ACT 3 — Reverse-Z: clear 0.0, compare GREATER
+// =====================================================================
+
+buf := 0.0
+
+title3 = text("Reverse-Z: clear 0.0 + COMPARE_GREATER", 0.42).pos(0, 2.92).fill(WHITE)
+sub3   = text("depth = near / distance; near -> 1, far -> 0; precision clusters near 0", 0.19).pos(0, 2.40).fill(MUTED)
+
+p3 = round_rect(10.6, 3.6, 0.15).pos(0, -0.55).fill(PANEL).stroke(#475569, 1.6)
+
+axbar = arrow((-4.82, 0.92), (4.82, 0.92), 0.28, 0.15).stroke(#64748B, 2.4)
+far_lbl  = text("z = 0  (far / clear)", 0.18).pos(-3.55, 1.12).fill(#93C5FD)
+near_lbl = text("z = 1  (near)", 0.18).pos(3.95, 1.12).fill(#93C5FD)
+
+buf_box  = round_rect(2.9, 2.35, 0.14).pos(-3.65, -0.45).fill(#0E1B31).stroke(#64748B, 1.8)
+buf_head = text("DEPTH BUFFER", 0.17).pos(-3.65, 0.42).fill(MUTED)
+buf_val  = decimal(buf, 3, 0.78).pos(-3.65, -0.30).fill(CYAN)
+buf_sub  = text("stored depth", 0.15).pos(-3.65, -1.08).fill(DIM)
+
+ncard = round_rect(3.0, 0.78, 0.12).pos(0.65, 0.30).fill(#0C4A6E55).stroke(CYAN, 2.0)
+ntext = text("A  near    z = 0.050", 0.21).pos(0.65, 0.30).fill(WHITE)
+an    = arrow((-0.85, 0.30), (-2.18, 0.30), 0.18, 0.10).stroke(CYAN, 2.2)
+tpass = text("0.050 > 0.000  ->  PASS", 0.185).pos(3.64, 0.30).fill(GREEN)
+
+fcard = round_rect(3.0, 0.78, 0.12).pos(0.65, -0.82).fill(#78350F55).stroke(AMBER, 2.0)
+ftext = text("B  far     z = 0.001", 0.21).pos(0.65, -0.82).fill(WHITE)
+af    = arrow((-0.85, -0.82), (-2.18, -0.82), 0.18, 0.10).stroke(AMBER, 2.2)
+tfail = text("0.001 > 0.050  ->  FAIL", 0.185).pos(3.64, -0.82).fill(RED)
+
+res3 = text("Near fragment overwrites; far fragment is rejected", 0.18).pos(0.75, -1.95).fill(#CBD5E1)
+
+play(1.0s) { write(title3); fade_in(sub3, p3, axbar, far_lbl, near_lbl) }
+~0.25
+play(0.8s) { fade_in(buf_box, buf_head, buf_val, buf_sub) }
+~0.35
+play(0.8s) { fade_in(ncard, ntext, an) }
+~0.45
+play(0.8s) { fade_in(tpass) }
+~0.25
+play(0.6s, rate: linear) { buf -> 0.05 }
+~0.55
+play(0.8s) { fade_in(fcard, ftext, af) }
+~0.45
+play(0.8s) { fade_in(tfail) }
+~0.45
+play(0.8s) { fade_in(res3) }
+~2.2
+play(0.8s) {
+    fade_out(title3, sub3, p3, axbar, far_lbl, near_lbl, buf_box, buf_head, buf_val,
+             buf_sub, ncard, ntext, an, tpass, fcard, ftext, af, tfail, res3)
+}
+~0.3
+
+// =====================================================================
+// ACT 4 — The mismatched pair: clear 0.0 + COMPARE_LESS
+// =====================================================================
+
+title4 = text("Mismatch: clear 0.0 + COMPARE_LESS", 0.42).pos(0, 2.92).fill(WHITE)
+sub4   = text("COMPARE_LESS tests new_z < stored_z; stored_z starts at 0.0", 0.19).pos(0, 2.40).fill(MUTED)
+
+p4 = round_rect(10.6, 3.6, 0.15).pos(0, -0.55).fill(PANEL).stroke(#475569, 1.6)
+tst = text("test:  z_new < z_stored", 0.22).pos(-2.50, 0.63).fill(CYAN)
+
+rowa_bg  = round_rect(4.2, 0.72, 0.10).pos(-2.50, 0.00).fill(#7F1D1D35).stroke(RED, 1.8)
+rowa_txt = text("0.050 < 0.000  ->  FAIL", 0.19).pos(-2.50, 0.00).fill(RED)
+rowb_bg  = round_rect(4.2, 0.72, 0.10).pos(-2.50, -0.92).fill(#7F1D1D35).stroke(RED, 1.8)
+rowb_txt = text("0.001 < 0.000  ->  FAIL", 0.19).pos(-2.50, -0.92).fill(RED)
+
+stamp_bg = round_rect(4.4, 2.35, 0.15).pos(3.00, -0.50).fill(#7F1D1D40).stroke(RED, 2.2)
+stamp1 = text("NO FRAGMENT", 0.31).pos(3.00, -0.12).fill(RED)
+stamp2 = text("PASSES", 0.40).pos(3.00, -0.68).fill(RED)
+stamp3 = text("empty frame", 0.19).pos(3.00, -1.25).fill(#FECDD3)
+
+note4 = text("All depths are in [0, 1], so z < 0.0 is impossible", 0.18).pos(0, -2.02).fill(#CBD5E1)
+
+play(1.0s) { write(title4); fade_in(sub4, p4) }
+~0.25
+play(0.9s) { fade_in(tst, rowa_bg, rowa_txt) }
+~0.5
+play(0.9s) { fade_in(rowb_bg, rowb_txt) }
+~0.8
+play(0.9s) { fade_in(stamp_bg); fade_in(stamp1, stamp2, stamp3) }
+~0.8
+play(0.9s) { fade_in(note4) }
+~2.2
+play(0.8s) {
+    fade_out(title4, sub4, p4, tst, rowa_bg, rowa_txt, rowb_bg, rowb_txt,
+             stamp_bg, stamp1, stamp2, stamp3, note4)
+}
+~0.3
+
+// =====================================================================
+// ACT 5 — Checklist
+// =====================================================================
+
+title5 = text("M4.3 checklist", 0.46).pos(0, 2.78).fill(WHITE)
+sub5   = text("No magic: these four settings must agree", 0.20).pos(0, 2.30).fill(MUTED)
+
+c1_bg = round_rect(5.2, 1.45, 0.14).pos(-2.75, 0.82).fill(PANEL).stroke(CYAN, 1.8)
+c1_h  = text("NDC", 0.24).pos(-2.75, 1.17).fill(CYAN)
+c1_b  = text("x, y in [-1, 1]; z in [0, 1]", 0.17).pos(-2.75, 0.75).fill(WHITE)
+c1_s  = text("outside the clip volume is clipped", 0.14).pos(-2.75, 0.43).fill(MUTED)
+
+c2_bg = round_rect(5.2, 1.45, 0.14).pos(2.75, 0.82).fill(PANEL).stroke(GREEN, 1.8)
+c2_h  = text("Viewport", 0.24).pos(2.75, 1.17).fill(GREEN)
+c2_b  = text("pass_begin flips height", 0.17).pos(2.75, 0.78).fill(WHITE)
+c2_s  = text("=> NDC +Y is up on screen", 0.17).pos(2.75, 0.45).fill(WHITE)
+
+c3_bg = round_rect(5.2, 1.45, 0.14).pos(-2.75, -0.92).fill(PANEL).stroke(RED, 1.8)
+c3_h  = text("Winding", 0.24).pos(-2.75, -0.57).fill(RED)
+c3_b  = text("front face = CCW in Y-up NDC", 0.17).pos(-2.75, -0.96).fill(WHITE)
+c3_s  = text("default CULL_BACK drops clockwise", 0.14).pos(-2.75, -1.28).fill(MUTED)
+
+c4_bg = round_rect(5.2, 1.45, 0.14).pos(2.75, -0.92).fill(PANEL).stroke(AMBER, 1.8)
+c4_h  = text("Reverse-Z", 0.24).pos(2.75, -0.57).fill(AMBER)
+c4_b  = text("clear 0.0 + COMPARE_GREATER", 0.17).pos(2.75, -0.96).fill(WHITE)
+c4_s  = text("near -> 1, far -> 0; pass if z_new > z_stored", 0.14).pos(2.75, -1.28).fill(MUTED)
+
+play(0.9s) { write(title5); fade_in(sub5) }
+~0.15
+play(0.75s) { fade_in(c1_bg); fade_in(c1_h, c1_b, c1_s) }
+~0.20
+play(0.75s) { fade_in(c2_bg); fade_in(c2_h, c2_b, c2_s) }
+~0.20
+play(0.75s) { fade_in(c3_bg); fade_in(c3_h, c3_b, c3_s) }
+~0.20
+play(0.75s) { fade_in(c4_bg); fade_in(c4_h, c4_b, c4_s) }
+~3.2

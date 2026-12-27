@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-MOBILE="$ROOT/mu_vk_mobile"
+MOBILE="$ROOT/mobile"
 BUILD="$MOBILE/build/android/triangle_mobile"
 APK="$MOBILE/build/android/triangle_mobile.apk"
 

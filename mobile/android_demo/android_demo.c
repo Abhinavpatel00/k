@@ -10,6 +10,7 @@
  */
 #include "mu_platform_mobile.h"
 #include "mu_vk_mobile_2d.h"
+#include "mu_vk_mobile_prof.h"
 
 #include <android/log.h>
 #include <android_native_app_glue.h>
@@ -103,6 +104,9 @@ void android_main(struct android_app *native)
     cd.app_name = "mu_vk_mobile Demo";
     cd.enable_validation = false;
     cd.pipeline_cache_path = cache_path[0] ? cache_path : NULL;
+#if MU_VKM_PROFILE
+    cd.mem_budget_cap_bytes = 256u * 1024u * 1024u;
+#endif
     if (init_ctx_platform(&ctx, &plat, &cd) != GPU_OK) {
         LOGE("init_ctx_platform failed");
         shutdown_platform(&plat);
@@ -116,9 +120,11 @@ void android_main(struct android_app *native)
 
     Shader s_vs = load_spv(&ctx, &plat, "shaders/sprite2d.vert.spv");
     Shader s_fs = load_spv(&ctx, &plat, "shaders/sprite2d.frag.spv");
+    Shader h_fs = load_spv(&ctx, &plat, "shaders/hud.frag.spv");
     Shader t_vs = load_spv(&ctx, &plat, "shaders/tonemap.vert.spv");
     Shader t_fs = load_spv(&ctx, &plat, "shaders/tonemap.frag.spv");
-    if (!shader_valid(s_vs) || !shader_valid(s_fs) || !shader_valid(t_vs) || !shader_valid(t_fs)) {
+    if (!shader_valid(s_vs) || !shader_valid(s_fs) || !shader_valid(h_fs) ||
+        !shader_valid(t_vs) || !shader_valid(t_fs)) {
         LOGE("shader load failed");
         shutdown_ctx(&ctx);
         shutdown_platform(&plat);
@@ -137,6 +143,7 @@ void android_main(struct android_app *native)
     /* Surface-format-dependent objects (created once swapchain attaches; pipelines survive detach) */
     Pass main_pass = PASS_NULL;
     Pipe sprite_pipe = PIPE_NULL;
+    Pipe hud_pipe = PIPE_NULL;
     Pipe tone_pipe = PIPE_NULL;
     Format built_fmt = FORMAT_UNDEFINED;
 
@@ -145,8 +152,6 @@ void android_main(struct android_app *native)
     uint32_t scene_w = 0u, scene_h = 0u;
 
     double start_t = now_sec();
-    double fps_t = start_t;
-    uint32_t fps_frames = 0u;
     float hero_x = 0.5f, hero_y = 0.5f;
 
     while (poll_platform(&plat)) {
@@ -196,17 +201,21 @@ void android_main(struct android_app *native)
             };
             main_pass = pass_get(&ctx, &rpd);
 
-            PipeDesc pds[2] = {
+            PipeDesc pds[3] = {
                 { .vs = s_vs, .fs = s_fs, .pass = main_pass, .subpass = 0u,
                   .vertex_layout = VERTEX_LAYOUT_POS2_UV2_COL4,
                   .topology = TOPO_TRI_LIST, .cull = CULL_NONE, .blend = BLEND_ALPHA },
                 { .vs = t_vs, .fs = t_fs, .pass = main_pass, .subpass = 1u,
                   .vertex_layout = VERTEX_LAYOUT_NONE,
                   .topology = TOPO_TRI_LIST, .cull = CULL_NONE, .blend = BLEND_NONE,
-                  .push_frag = true }
+                  .push_frag = true },
+                { .vs = s_vs, .fs = h_fs, .pass = main_pass, .subpass = 1u,
+                  .vertex_layout = VERTEX_LAYOUT_POS2_UV2_COL4,
+                  .topology = TOPO_TRI_LIST, .cull = CULL_NONE, .blend = BLEND_ALPHA }
             };
             sprite_pipe = pipe_create(&ctx, &pds[0]);
             tone_pipe   = pipe_create(&ctx, &pds[1]);
+            hud_pipe    = pipe_create(&ctx, &pds[2]);
             LOGI("swapchain ready: %ux%u fmt=%d rot=%d | pipes warmed",
                  ctx.swap_extent.width, ctx.swap_extent.height,
                  (int)built_fmt, (int)ctx.swap_transform);
@@ -269,6 +278,7 @@ void android_main(struct android_app *native)
 
         /* Subpass 0: Batch2D orbiting HDR cards into transient LAZILY_ALLOCATED color */
         pass_begin(&ctx.cmd, main_pass, fb, clears, 2u);
+        uint32_t sp_scene = prof_gpu_begin(&ctx.cmd, "scene");
         cmd_bind_set(&ctx.cmd, MU_SET_FRAME, frame_set);
 
         batch2d_begin(&batch, sprite_pipe, SET_NULL);
@@ -294,9 +304,11 @@ void android_main(struct android_app *native)
         batch2d_rect(&batch, cx - hsz * 0.5f, cy - hsz * 0.5f, hsz, hsz,
                      pack_rgba(1.0f, 0.92f, 0.55f, 1.0f));
         batch2d_end(&batch);
+        prof_gpu_end(&ctx.cmd, sp_scene);
 
         /* Subpass 1: TBDR tile-local subpassLoad tonemap + vignette -> swapchain */
         pass_next_subpass(&ctx.cmd);
+        uint32_t sp_tone = prof_gpu_begin(&ctx.cmd, "tonemap");
         cmd_bind_pipe(&ctx.cmd, tone_pipe);
         Set tone_in = desc_alloc_frame(&ctx, DESC_SET_MATERIAL);
         desc_write_input(&ctx, tone_in, MU_BIND_MAT_INPUT0, scene_view);
@@ -304,6 +316,14 @@ void android_main(struct android_app *native)
         float pc[4] = { 1.35f, (float)t, 0.65f, 0.0f };
         cmd_push(&ctx.cmd, pc, sizeof(pc));
         draw_n(&ctx.cmd, 3u);
+        prof_gpu_end(&ctx.cmd, sp_tone);
+
+        /* Subpass 1 HUD: crisp built-in 5x7 profiler overlay (zero texture asset!) */
+        uint32_t sp_hud = prof_gpu_begin(&ctx.cmd, "hud");
+        batch2d_begin(&batch, hud_pipe, SET_NULL);
+        prof_overlay_draw(&ctx, &batch, 20.0f, 20.0f, 2.0f);
+        batch2d_end(&batch);
+        prof_gpu_end(&ctx.cmd, sp_hud);
 
         pass_end(&ctx.cmd);
 
@@ -312,23 +332,14 @@ void android_main(struct android_app *native)
             swapchain_resize(&ctx, plat.width, plat.height);
         }
 
-        ++fps_frames;
-        double now = now_sec();
-        if (now - fps_t >= 2.0) {
-            LOGI("FPS: %.1f | frame=%llu | rot=%d | size=%ux%u",
-                 (double)fps_frames / (now - fps_t),
-                 (unsigned long long)ctx.total_frames,
-                 (int)ctx.swap_transform,
-                 scene_w, scene_h);
-            fps_frames = 0u;
-            fps_t = now;
-        }
+        prof_log_summary(&ctx, 2.0);
     }
 
     if (cache_path[0]) pipeline_cache_save(&ctx, cache_path);
     batch2d_destroy(&batch);
     shader_destroy(&ctx, s_vs);
     shader_destroy(&ctx, s_fs);
+    shader_destroy(&ctx, h_fs);
     shader_destroy(&ctx, t_vs);
     shader_destroy(&ctx, t_fs);
     shutdown_ctx(&ctx);

@@ -7,6 +7,7 @@
  */
 #include "mu_platform_mobile.h"
 #include "mu_vk_mobile_2d.h"
+#include "mu_vk_mobile_prof.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -44,6 +45,11 @@ int main(void)
     CtxDesc cd = { 0 };
     cd.app_name = "mu_vk_mobile_test";
     cd.enable_validation = true;
+#if MU_VKM_PROFILE
+    cd.mem_budget_cap_bytes = 64u * 1024u * 1024u;
+    cd.mem_warn_pct = 75u;
+    cd.mem_crit_pct = 90u;
+#endif
     GpuStatus st = init_ctx_platform(&ctx, &plat, &cd);
     CHECK(st == GPU_OK, "init_ctx_platform");
     if (st != GPU_OK) return 1;
@@ -113,10 +119,10 @@ int main(void)
     CHECK(fb_valid(fb1) && fb1.h == fb2.h, "fb cache hit");
 
     /* 3. Shaders & pipe_warm */
-    Shader vs0 = load_shader_asset(&ctx, &plat, "mu_vk_mobile/build/tri_subpass.vert.spv");
-    Shader fs0 = load_shader_asset(&ctx, &plat, "mu_vk_mobile/build/tri_subpass.frag.spv");
-    Shader vs1 = load_shader_asset(&ctx, &plat, "mu_vk_mobile/build/tonemap_subpass.vert.spv");
-    Shader fs1 = load_shader_asset(&ctx, &plat, "mu_vk_mobile/build/tonemap_subpass.frag.spv");
+    Shader vs0 = load_shader_asset(&ctx, &plat, "mobile/build/tri_subpass.vert.spv");
+    Shader fs0 = load_shader_asset(&ctx, &plat, "mobile/build/tri_subpass.frag.spv");
+    Shader vs1 = load_shader_asset(&ctx, &plat, "mobile/build/tonemap_subpass.vert.spv");
+    Shader fs1 = load_shader_asset(&ctx, &plat, "mobile/build/tonemap_subpass.frag.spv");
     CHECK(shader_valid(vs0) && shader_valid(fs0) && shader_valid(vs1) && shader_valid(fs1), "shaders loaded");
 
     PipeDesc pdescs[2] = {
@@ -142,25 +148,31 @@ int main(void)
 
     /* 5. Render 2-subpass frame with Option D transient desc_alloc_frame */
     CHECK(frame_begin(&ctx) == GPU_OK, "frame_begin");
-    ClearValue clears[2];
-    clears[0].color[0] = 0.0f; clears[0].color[1] = 0.0f; clears[0].color[2] = 0.0f; clears[0].color[3] = 1.0f;
-    clears[1].color[0] = 0.0f; clears[1].color[1] = 0.0f; clears[1].color[2] = 0.0f; clears[1].color[3] = 1.0f;
+    VKM_CPU_SCOPE("test_frame") {
+        ClearValue clears[2];
+        clears[0].color[0] = 0.0f; clears[0].color[1] = 0.0f; clears[0].color[2] = 0.0f; clears[0].color[3] = 1.0f;
+        clears[1].color[0] = 0.0f; clears[1].color[1] = 0.0f; clears[1].color[2] = 0.0f; clears[1].color[3] = 1.0f;
 
-    pass_begin(&ctx.cmd, rp1, fb1, clears, 2u);
-    cmd_bind_pipe(&ctx.cmd, p_scene);
-    cmd_bind_set(&ctx.cmd, MU_SET_FRAME, frame_set);
-    draw_n(&ctx.cmd, 3u);
+        uint32_t sp_scene = prof_gpu_begin(&ctx.cmd, "scene");
+        pass_begin(&ctx.cmd, rp1, fb1, clears, 2u);
+        cmd_bind_pipe(&ctx.cmd, p_scene);
+        cmd_bind_set(&ctx.cmd, MU_SET_FRAME, frame_set);
+        draw_n(&ctx.cmd, 3u);
+        prof_gpu_end(&ctx.cmd, sp_scene);
 
-    pass_next_subpass(&ctx.cmd);
-    cmd_bind_pipe(&ctx.cmd, p_tone);
-    Set tone_in = desc_alloc_frame(&ctx, DESC_SET_MATERIAL);
-    CHECK(set_valid(tone_in), "desc_alloc_frame");
-    desc_write_input(&ctx, tone_in, MU_BIND_MAT_INPUT0, v_scene);
-    cmd_bind_set(&ctx.cmd, MU_SET_MATERIAL, tone_in);
-    float scale[4] = { 2.0f, 2.0f, 1.0f, 1.0f };
-    cmd_push(&ctx.cmd, scale, sizeof(scale));
-    draw_n(&ctx.cmd, 3u);
-    pass_end(&ctx.cmd);
+        pass_next_subpass(&ctx.cmd);
+        uint32_t sp_tone = prof_gpu_begin(&ctx.cmd, "tonemap");
+        cmd_bind_pipe(&ctx.cmd, p_tone);
+        Set tone_in = desc_alloc_frame(&ctx, DESC_SET_MATERIAL);
+        CHECK(set_valid(tone_in), "desc_alloc_frame");
+        desc_write_input(&ctx, tone_in, MU_BIND_MAT_INPUT0, v_scene);
+        cmd_bind_set(&ctx.cmd, MU_SET_MATERIAL, tone_in);
+        float scale[4] = { 2.0f, 2.0f, 1.0f, 1.0f };
+        cmd_push(&ctx.cmd, scale, sizeof(scale));
+        draw_n(&ctx.cmd, 3u);
+        prof_gpu_end(&ctx.cmd, sp_tone);
+        pass_end(&ctx.cmd);
+    }
     CHECK(frame_end(&ctx) == GPU_OK, "frame_end");
 
     /* Verify pixel output: (0.4*2, 0.2*2, 0.5*1, 1.0) -> (~204, ~102, ~128, 255) */
@@ -210,6 +222,31 @@ int main(void)
     /* 9. Suspend/detach safety keeps pipelines alive */
     swapchain_detach(&ctx);
     CHECK(pipe_valid(p_scene), "pipe survives detach");
+
+#if MU_VKM_PROFILE
+    /* 10. Profiler snapshot, CPU alloc stats, log summary, Chrome/Perfetto trace export */
+    void *tracked = prof_cpu_alloc(&ctx, 4096u);
+    CHECK(tracked != NULL, "prof_cpu_alloc");
+    ProfSnapshot ps;
+    prof_snapshot(&ctx, &ps);
+    CHECK(ps.mem.total_live_bytes > 0u, "mem total_live > 0");
+    CHECK(ps.mem.cat_bytes[MEM_CAT_RINGS] > 0u, "mem rings > 0");
+    CHECK(ps.mem.cpu_current_bytes >= 4096u, "cpu heap tracked");
+    CHECK(ps.mem.pressure == MEM_OK, "mem pressure ok under 64MB cap");
+    prof_cpu_free(&ctx, tracked);
+    prof_snapshot(&ctx, &ps);
+    CHECK(ps.mem.cpu_current_bytes == 0u, "cpu heap freed");
+    CHECK(prof_log_summary(&ctx, 0.0), "prof_log_summary");
+    char trace_path[512];
+    snprintf(trace_path, sizeof(trace_path), "%s/mu_vk_mobile_trace.json", platform_files_dir(&plat));
+    CHECK(prof_export_chrome_trace(&ctx, trace_path), "prof_export_chrome_trace");
+    printf("Profiler: spans=%u gpu_valid=%d ext_budget=%d lazy_bytes=%llu heap=%llu/%llu thermal=%d\n",
+           ps.gpu_span_count, (int)ps.gpu_timestamps_valid, (int)ps.mem.has_ext_budget,
+           (unsigned long long)ps.mem.cat_bytes[MEM_CAT_TRANSIENT_LAZY],
+           (unsigned long long)ps.mem.heap_usage_bytes,
+           (unsigned long long)ps.mem.heap_budget_bytes,
+           (int)ps.thermal_status);
+#endif
 
     shader_destroy(&ctx, vs0);
     shader_destroy(&ctx, fs0);

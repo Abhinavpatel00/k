@@ -17,7 +17,7 @@ extern "C" {
 #endif
 
 VkResult mu_vk_vma_create(VkPhysicalDevice physical, VkDevice device, VkInstance instance,
-                          void **out_allocator);
+                          bool enable_mem_budget, void **out_allocator);
 void     mu_vk_vma_destroy(void *allocator);
 
 VkResult mu_vk_vma_create_buffer(void *allocator, const VkBufferCreateInfo *bci, uint32_t flags,
@@ -27,6 +27,10 @@ VkResult mu_vk_vma_create_image(void *allocator, const VkImageCreateInfo *ici, u
 
 void     mu_vk_vma_destroy_buffer(void *allocator, VkBuffer buffer, void *alloc);
 void     mu_vk_vma_destroy_image(void *allocator, VkImage image, void *alloc);
+
+uint64_t mu_vk_vma_get_alloc_size(void *allocator, void *alloc);
+void     mu_vk_vma_get_device_local_budget(void *allocator, VkPhysicalDevice physical,
+                                           uint64_t *out_usage, uint64_t *out_budget);
 
 #ifdef __cplusplus
 }

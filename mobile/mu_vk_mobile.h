@@ -1,7 +1,7 @@
 /*
  * mu_vk_mobile.h -- thin Vulkan 1.1 mobile TBDR renderer over mu_lib.
  *
- * Sibling to desktop mu_vk/ (untouched). Never include both mu_vk.h and
+ * Sibling to desktop desktop/ (untouched). Never include both mu_vk.h and
  * mu_vk_mobile.h in the same translation unit.
  *
  * Locked architecture:
@@ -46,6 +46,14 @@ extern "C" {
 /* ----------------------------------------------------------------------- */
 /* Compile-time defaults (override with #define before including)          */
 /* ----------------------------------------------------------------------- */
+
+#ifndef MU_VKM_PROFILE
+#  if defined(NDEBUG)
+#    define MU_VKM_PROFILE 0
+#  else
+#    define MU_VKM_PROFILE 1
+#  endif
+#endif
 
 #ifndef MU_VKM_FRAMES_IN_FLIGHT
 #define MU_VKM_FRAMES_IN_FLIGHT           2u
@@ -323,6 +331,11 @@ typedef struct CtxDesc {
     uint64_t           ring_vertex_bytes;   /* 0 -> default 4 MB */
     uint64_t           ring_staging_bytes;  /* 0 -> default 8 MB */
     const char        *pipeline_cache_path; /* optional; auto-load if present */
+#if MU_VKM_PROFILE
+    uint64_t           mem_budget_cap_bytes;/* 0 -> use device heap budget only */
+    uint32_t           mem_warn_pct;        /* 0 -> 75 */
+    uint32_t           mem_crit_pct;        /* 0 -> 90 */
+#endif
 } CtxDesc;
 
 typedef struct BufDesc {
@@ -505,6 +518,10 @@ typedef struct CmdFnTable {
     PFN_vkCmdCopyBuffer          copy_buffer;
     PFN_vkCmdCopyBufferToImage   copy_buffer_to_image;
     PFN_vkCmdDispatch            dispatch;
+#if MU_VKM_PROFILE
+    PFN_vkCmdWriteTimestamp      write_timestamp;
+    PFN_vkCmdResetQueryPool      reset_query_pool;
+#endif
 } CmdFnTable;
 
 typedef struct Caps {
@@ -601,6 +618,9 @@ struct Ctx {
     uint32_t         last_reaped;
     GpuStatus        last_error;
     bool             initialized;
+#if MU_VKM_PROFILE
+    struct VkmProf  *prof;
+#endif
 };
 
 /* ----------------------------------------------------------------------- */
@@ -673,6 +693,31 @@ VkDescriptorSet vkm__set_vk(const Ctx *c, Set s);
 void            vkm__fb_extent(const Ctx *c, Fb f, uint32_t *w, uint32_t *h);
 uint32_t        vkm__img_aspect(const Ctx *c, Img i);
 
+#if MU_VKM_PROFILE
+void vkm_prof__cnt_pass(Ctx *c);
+void vkm_prof__cnt_subpass(Ctx *c);
+void vkm_prof__cnt_pipe(Ctx *c, bool skipped);
+void vkm_prof__cnt_set(Ctx *c);
+void vkm_prof__cnt_push(Ctx *c, uint32_t bytes);
+void vkm_prof__cnt_draw(Ctx *c, uint32_t verts, uint32_t inst, bool indexed);
+void vkm_prof__cnt_barrier(Ctx *c);
+#define VKM_CNT_PASS(c)             vkm_prof__cnt_pass(c)
+#define VKM_CNT_SUBPASS(c)          vkm_prof__cnt_subpass(c)
+#define VKM_CNT_PIPE(c, skipped)    vkm_prof__cnt_pipe(c, skipped)
+#define VKM_CNT_SET(c)              vkm_prof__cnt_set(c)
+#define VKM_CNT_PUSH(c, bytes)      vkm_prof__cnt_push(c, bytes)
+#define VKM_CNT_DRAW(c, n, i, idx)  vkm_prof__cnt_draw(c, n, i, idx)
+#define VKM_CNT_BARRIER(c)          vkm_prof__cnt_barrier(c)
+#else
+#define VKM_CNT_PASS(c)             ((void)0)
+#define VKM_CNT_SUBPASS(c)          ((void)0)
+#define VKM_CNT_PIPE(c, skipped)    ((void)0)
+#define VKM_CNT_SET(c)              ((void)0)
+#define VKM_CNT_PUSH(c, bytes)      ((void)0)
+#define VKM_CNT_DRAW(c, n, i, idx)  ((void)0)
+#define VKM_CNT_BARRIER(c)          ((void)0)
+#endif
+
 /* ----------------------------------------------------------------------- */
 /* Hot-path static inline recording helpers (zero-branch in release)       */
 /* ----------------------------------------------------------------------- */
@@ -713,6 +758,7 @@ MU_FORCE_INLINE void pass_begin(Cmd *cmd, Pass p, Fb fb,
     cmd->pass_w      = w;
     cmd->pass_h      = h;
     cmd->last_pipe   = VK_NULL_HANDLE;
+    VKM_CNT_PASS(cmd->ctx);
     cmd_set_viewport(cmd, 0.0f, 0.0f, (float)w, (float)h, 0.0f, 1.0f);
     cmd_set_scissor(cmd, 0, 0, w, h);
 }
@@ -723,6 +769,7 @@ MU_FORCE_INLINE void pass_next_subpass(Cmd *cmd)
     cmd->fn->next_subpass(cmd->cb, VK_SUBPASS_CONTENTS_INLINE);
     ++cmd->subpass;
     cmd->last_pipe = VK_NULL_HANDLE;
+    VKM_CNT_SUBPASS(cmd->ctx);
 }
 
 MU_FORCE_INLINE void pass_end(Cmd *cmd)
@@ -744,6 +791,9 @@ MU_FORCE_INLINE void cmd_bind_pipe(Cmd *cmd, Pipe p)
         VkShaderStageFlags st = vkm__pipe_push_stages(cmd->ctx, p);
         cmd->push_vert = (st & VK_SHADER_STAGE_VERTEX_BIT) != 0u;
         cmd->push_frag = (st & VK_SHADER_STAGE_FRAGMENT_BIT) != 0u;
+        VKM_CNT_PIPE(cmd->ctx, false);
+    } else {
+        VKM_CNT_PIPE(cmd->ctx, true);
     }
 }
 
@@ -753,6 +803,7 @@ MU_FORCE_INLINE void cmd_bind_set(Cmd *cmd, uint32_t set_idx, Set s)
     VkDescriptorSet ds = vkm__set_vk(cmd->ctx, s);
     cmd->fn->bind_desc_sets(cmd->cb, VK_PIPELINE_BIND_POINT_GRAPHICS,
                             cmd->pipe_layout, set_idx, 1u, &ds, 0u, NULL);
+    VKM_CNT_SET(cmd->ctx);
 }
 
 MU_FORCE_INLINE void cmd_bind_set_dyn(Cmd *cmd, uint32_t set_idx, Set s,
@@ -762,6 +813,7 @@ MU_FORCE_INLINE void cmd_bind_set_dyn(Cmd *cmd, uint32_t set_idx, Set s,
     VkDescriptorSet ds = vkm__set_vk(cmd->ctx, s);
     cmd->fn->bind_desc_sets(cmd->cb, VK_PIPELINE_BIND_POINT_GRAPHICS,
                             cmd->pipe_layout, set_idx, 1u, &ds, count, dyn_offs);
+    VKM_CNT_SET(cmd->ctx);
 }
 
 MU_FORCE_INLINE void cmd_bind_draw_ubo(Cmd *cmd, uint32_t dyn_offset)
@@ -770,6 +822,7 @@ MU_FORCE_INLINE void cmd_bind_draw_ubo(Cmd *cmd, uint32_t dyn_offset)
     VkDescriptorSet ds = cmd->ctx->draw_vk_set;
     cmd->fn->bind_desc_sets(cmd->cb, VK_PIPELINE_BIND_POINT_GRAPHICS,
                             cmd->pipe_layout, MU_SET_DRAW, 1u, &ds, 1u, &dyn_offset);
+    VKM_CNT_SET(cmd->ctx);
 }
 
 MU_FORCE_INLINE void cmd_push(Cmd *cmd, const void *data, uint32_t bytes)
@@ -779,6 +832,7 @@ MU_FORCE_INLINE void cmd_push(Cmd *cmd, const void *data, uint32_t bytes)
     cmd->fn->push_constants(cmd->cb, cmd->pipe_layout,
                             VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                             0u, bytes, data);
+    VKM_CNT_PUSH(cmd->ctx, bytes);
 }
 
 MU_FORCE_INLINE void cmd_bind_vb(Cmd *cmd, uint32_t binding, Buf b, uint64_t off)
@@ -804,6 +858,7 @@ MU_FORCE_INLINE void draw_n(Cmd *cmd, uint32_t vert_count)
 {
     MU_ASSERT(cmd && cmd->in_pass);
     cmd->fn->draw(cmd->cb, vert_count, 1u, 0u, 0u);
+    VKM_CNT_DRAW(cmd->ctx, vert_count, 1u, false);
 }
 
 MU_FORCE_INLINE void draw_indexed(Cmd *cmd, uint32_t idx_count, uint32_t inst_count,
@@ -811,6 +866,7 @@ MU_FORCE_INLINE void draw_indexed(Cmd *cmd, uint32_t idx_count, uint32_t inst_co
 {
     MU_ASSERT(cmd && cmd->in_pass);
     cmd->fn->draw_indexed(cmd->cb, idx_count, inst_count, first_idx, vert_off, first_inst);
+    VKM_CNT_DRAW(cmd->ctx, idx_count, inst_count, true);
 }
 
 MU_FORCE_INLINE void cmd_barrier_img(Cmd *cmd, Img img,
@@ -836,6 +892,7 @@ MU_FORCE_INLINE void cmd_barrier_img(Cmd *cmd, Img img,
     };
     cmd->fn->pipeline_barrier(cmd->cb, src_stage, dst_stage, 0u,
                               0u, NULL, 0u, NULL, 1u, &b);
+    VKM_CNT_BARRIER(cmd->ctx);
 }
 
 #ifdef __cplusplus

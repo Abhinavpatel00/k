@@ -1,0 +1,1602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Uniform Ring · mu_vk M4.2</title>
+<style>
+  :root {
+    --bg: #f4f1e9;
+    --paper: #fffdf8;
+    --ink: #18202b;
+    --muted: #5c6775;
+    --line: #ddd5c5;
+    --line-strong: #c8beaa;
+    --teal: #0e766e;
+    --teal-bright: #14a396;
+    --teal-soft: rgba(14, 118, 110, 0.14);
+    --amber: #b45309;
+    --amber-soft: rgba(180, 83, 9, 0.14);
+    --red: #b42318;
+    --red-soft: rgba(180, 35, 24, 0.12);
+    --navy: #101a28;
+    --code-bg: #101722;
+    --code-ink: #e8eef5;
+    --code-muted: #93a4b8;
+    --radius: 16px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    background:
+      radial-gradient(1200px 500px at 85% -10%, rgba(14, 118, 110, 0.10), transparent 60%),
+      var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  code {
+    font-family: var(--mono);
+    font-size: 0.9em;
+    background: rgba(24, 32, 43, 0.07);
+    padding: 0.12em 0.38em;
+    border-radius: 5px;
+  }
+
+  .hero {
+    background:
+      linear-gradient(135deg, #0e1a29 0%, #122436 55%, #0c302e 100%);
+    color: #f4f1e9;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+    background-size: 42px 42px;
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.7), transparent 95%);
+    pointer-events: none;
+  }
+
+  .hero-inner {
+    position: relative;
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 68px 28px 46px;
+  }
+
+  .eyebrow {
+    margin: 0 0 14px;
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #7fd8cd;
+  }
+
+  h1 {
+    margin: 0 0 16px;
+    font-family: var(--serif);
+    font-size: clamp(34px, 5vw, 54px);
+    line-height: 1.05;
+    letter-spacing: -0.015em;
+    font-weight: 600;
+    max-width: 15ch;
+  }
+
+  .lede {
+    margin: 0;
+    max-width: 66ch;
+    font-size: 18px;
+    color: #c9d5e1;
+  }
+
+  .lede code {
+    background: rgba(127, 216, 205, 0.14);
+    color: #b7f0e8;
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 34px;
+  }
+
+  .stat {
+    background: rgba(255, 255, 255, 0.055);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .stat-num {
+    font-family: var(--mono);
+    font-size: 20px;
+    color: #9be8de;
+    font-weight: 600;
+  }
+
+  .stat-label {
+    font-size: 12.5px;
+    color: #9fb0c2;
+  }
+
+  main {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 38px 28px 80px;
+  }
+
+  section { margin-top: 42px; }
+
+  h2 {
+    font-family: var(--serif);
+    font-size: clamp(25px, 3vw, 32px);
+    line-height: 1.15;
+    margin: 0 0 10px;
+    letter-spacing: -0.01em;
+    font-weight: 600;
+  }
+
+  h3 {
+    margin: 0 0 8px;
+    font-size: 16px;
+    letter-spacing: -0.005em;
+  }
+
+  p { margin: 0 0 12px; }
+
+  .section-intro {
+    color: var(--muted);
+    max-width: 72ch;
+    margin-bottom: 22px;
+  }
+
+  /* Visualizer card */
+  .viz {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 18px 50px -30px rgba(16, 26, 40, 0.45);
+    padding: 24px;
+    margin-top: 0;
+  }
+
+  .viz-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 8px;
+  }
+
+  .viz-head p {
+    color: var(--muted);
+    margin: 0;
+    max-width: 60ch;
+    font-size: 14px;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .chip {
+    font-family: var(--mono);
+    font-size: 12px;
+    background: #f3efe5;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 5px 11px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .chip b {
+    color: var(--ink);
+    font-weight: 600;
+    margin-left: 4px;
+  }
+
+  .ring-shell {
+    position: relative;
+    padding-top: 28px;
+    margin-top: 20px;
+  }
+
+  .ring {
+    position: relative;
+    height: 66px;
+    border-radius: 12px;
+    border: 1px solid var(--line-strong);
+    background:
+      linear-gradient(180deg, #faf7ef, #f1ece0);
+    overflow: hidden;
+    box-shadow: inset 0 1px 3px rgba(24, 32, 43, 0.08);
+  }
+
+  .ring-grid {
+    position: absolute;
+    inset: 0;
+    background-image: repeating-linear-gradient(
+      90deg,
+      rgba(24, 32, 43, 0.05) 0,
+      rgba(24, 32, 43, 0.05) 1px,
+      transparent 1px,
+      transparent 12.5%
+    );
+    pointer-events: none;
+  }
+
+  .danger-zone {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: 6.25%;
+    background-image: repeating-linear-gradient(
+      -45deg,
+      rgba(180, 35, 24, 0.20) 0,
+      rgba(180, 35, 24, 0.20) 5px,
+      rgba(180, 35, 24, 0.055) 5px,
+      rgba(180, 35, 24, 0.055) 10px
+    );
+    border-left: 1px dashed rgba(180, 35, 24, 0.45);
+  }
+
+  .danger-label {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: 6.25%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 8.5px;
+    line-height: 1.25;
+    letter-spacing: 0.02em;
+    color: #8f1d14;
+    font-weight: 700;
+    text-transform: uppercase;
+    pointer-events: none;
+    padding: 0 4px;
+  }
+
+  .layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .seg-reserved {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: var(--teal-soft);
+    pointer-events: auto;
+  }
+
+  .seg-alloc {
+    position: absolute;
+    top: 10px;
+    bottom: 10px;
+    border-radius: 4px;
+    background: linear-gradient(180deg, var(--teal-bright), var(--teal));
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5) inset;
+    pointer-events: auto;
+    z-index: 2;
+  }
+
+  .seg-alloc.pulse {
+    animation: pulse 900ms ease-out;
+  }
+
+  @keyframes pulse {
+    0%   { box-shadow: 0 0 0 0 rgba(20, 163, 150, 0.75); filter: brightness(1.4); }
+    100% { box-shadow: 0 0 0 10px rgba(20, 163, 150, 0); filter: brightness(1); }
+  }
+
+  .marker-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  .marker {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    color: var(--teal);
+  }
+
+  .marker::after {
+    content: "";
+    position: absolute;
+    top: 27px;
+    bottom: -1px;
+    left: -1px;
+    width: 2px;
+    background: currentColor;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55);
+  }
+
+  .marker.tail { color: var(--amber); }
+  .marker.both { color: #475569; }
+
+  .marker-label {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform: translateX(-50%);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    background: var(--paper);
+    border: 1px solid currentColor;
+    border-radius: 5px;
+    padding: 1px 5px;
+    line-height: 16px;
+  }
+
+  .marker.edge-left .marker-label { transform: translateX(0); }
+  .marker.edge-right .marker-label { transform: translateX(-100%); }
+
+  .ticks {
+    position: relative;
+    height: 22px;
+    margin-top: 6px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--muted);
+  }
+
+  .ticks span {
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+
+  .ticks span:first-child { transform: none; }
+  .ticks span:last-child { transform: translateX(-100%); }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .swatch {
+    width: 13px;
+    height: 13px;
+    border-radius: 3px;
+    display: inline-block;
+    border: 1px solid rgba(24, 32, 43, 0.12);
+  }
+
+  .swatch.live { background: linear-gradient(180deg, var(--teal-bright), var(--teal)); }
+  .swatch.res { background: var(--teal-soft); border-color: rgba(14, 118, 110, 0.3); }
+  .swatch.danger {
+    background: repeating-linear-gradient(-45deg, rgba(180, 35, 24, 0.35) 0, rgba(180, 35, 24, 0.35) 3px, rgba(180, 35, 24, 0.08) 3px, rgba(180, 35, 24, 0.08) 6px);
+    border-color: rgba(180, 35, 24, 0.35);
+  }
+
+  /* Controls + readout layout */
+  .controls-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    gap: 18px;
+    margin-top: 22px;
+  }
+
+  .panel {
+    border: 1px solid var(--line);
+    background: #faf7f0;
+    border-radius: 12px;
+    padding: 16px;
+  }
+
+  .panel h3 {
+    font-family: var(--mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+
+  .quick-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  button {
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 9px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper);
+    color: var(--ink);
+    padding: 8px 12px;
+    cursor: pointer;
+    transition: transform 120ms ease, background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  button:hover {
+    border-color: var(--teal);
+    background: #ffffff;
+    box-shadow: 0 3px 10px -4px rgba(14, 118, 110, 0.35);
+  }
+
+  button:active { transform: translateY(1px); }
+
+  button:focus-visible {
+    outline: 2px solid var(--teal);
+    outline-offset: 2px;
+  }
+
+  button.primary {
+    background: var(--teal);
+    border-color: var(--teal);
+    color: #ffffff;
+  }
+
+  button.primary:hover {
+    background: #0b625b;
+    border-color: #0b625b;
+  }
+
+  button.chip-btn {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 6px 10px;
+  }
+
+  button.ghost {
+    background: transparent;
+  }
+
+  button.preset {
+    border-color: rgba(180, 83, 9, 0.35);
+    color: var(--amber);
+    background: rgba(180, 83, 9, 0.06);
+  }
+
+  button.preset:hover {
+    border-color: var(--amber);
+    background: rgba(180, 83, 9, 0.11);
+    box-shadow: 0 3px 10px -4px rgba(180, 83, 9, 0.35);
+  }
+
+  .custom-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .custom-row label {
+    font-size: 12.5px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .custom-row input {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 8px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 9px;
+    background: var(--paper);
+    color: var(--ink);
+    outline: none;
+  }
+
+  .custom-row input:focus {
+    border-color: var(--teal);
+    box-shadow: 0 0 0 3px rgba(14, 118, 110, 0.12);
+  }
+
+  .secondary-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--line);
+  }
+
+  .secondary-row button {
+    font-size: 12px;
+    padding: 6px 10px;
+  }
+
+  .preview-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    border-radius: 999px;
+    padding: 3px 9px;
+    margin-bottom: 10px;
+  }
+
+  .preview-status.ok { background: rgba(14, 118, 110, 0.11); color: var(--teal); }
+  .preview-status.fail { background: var(--red-soft); color: var(--red); }
+
+  .steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1.5;
+  }
+
+  .steps li {
+    padding: 5px 8px;
+    border-radius: 7px;
+    background: rgba(24, 32, 43, 0.045);
+    color: #334155;
+    overflow-wrap: anywhere;
+  }
+
+  .steps li.ok { background: rgba(14, 118, 110, 0.08); color: #0b5f59; }
+  .steps li.wrap { background: rgba(180, 83, 9, 0.09); color: #8a3e06; }
+  .steps li.fail { background: var(--red-soft); color: var(--red); }
+
+  .log {
+    margin-top: 18px;
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+  }
+
+  .log-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 8px;
+  }
+
+  .log-head h3 {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .log-head span {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  .log-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 240px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+
+  .log-empty {
+    font-size: 12.5px;
+    color: var(--muted);
+    font-style: italic;
+    padding: 8px 0;
+  }
+
+  .log-entry {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    border-radius: 8px;
+    padding: 7px 10px;
+    background: rgba(14, 118, 110, 0.065);
+    border-left: 3px solid var(--teal);
+    line-height: 1.55;
+  }
+
+  .log-entry.fail {
+    background: rgba(180, 35, 24, 0.065);
+    border-left-color: var(--red);
+  }
+
+  .log-entry.note {
+    background: rgba(180, 83, 9, 0.075);
+    border-left-color: var(--amber);
+    font-family: var(--sans);
+    font-size: 12.5px;
+    color: #6b3a09;
+  }
+
+  .log-entry .log-title {
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .log-entry .log-detail {
+    color: var(--muted);
+    display: block;
+    margin-top: 1px;
+    overflow-wrap: anywhere;
+  }
+
+  /* Article cards */
+  .rules {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 20px;
+  }
+
+  .rule {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 20px;
+  }
+
+  .rule-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: var(--navy);
+    color: #9be8de;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 10px;
+  }
+
+  .rule p {
+    font-size: 14px;
+    color: #3c4757;
+    margin-bottom: 12px;
+  }
+
+  .rule p:last-child { margin-bottom: 0; }
+
+  pre {
+    margin: 0 0 12px;
+    padding: 14px;
+    border-radius: 10px;
+    background: var(--code-bg);
+    color: var(--code-ink);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1.6;
+    overflow-x: auto;
+  }
+
+  pre code {
+    background: none;
+    padding: 0;
+    font-size: inherit;
+    color: inherit;
+  }
+
+  .c-com { color: var(--code-muted); }
+  .c-kw { color: #7fd8cd; }
+  .c-fn { color: #f2c879; }
+  .c-num { color: #f19c7c; }
+
+  .note-callout {
+    margin-top: 22px;
+    background: linear-gradient(180deg, #f3fbf9, #ecf7f5);
+    border: 1px solid rgba(14, 118, 110, 0.24);
+    border-left: 4px solid var(--teal);
+    border-radius: 12px;
+    padding: 16px 18px;
+    font-size: 14px;
+    color: #23423f;
+  }
+
+  .note-callout strong { color: #0b5f59; }
+
+  /* Table */
+  .table-wrap {
+    margin-top: 18px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    min-width: 760px;
+  }
+
+  th, td {
+    text-align: left;
+    padding: 10px 13px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+
+  th {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+    background: #f7f3ea;
+    white-space: nowrap;
+  }
+
+  td {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1.5;
+  }
+
+  tr:last-child td { border-bottom: none; }
+
+  td.plain { font-family: var(--sans); font-size: 12.5px; }
+
+  .pill {
+    display: inline-block;
+    border-radius: 999px;
+    padding: 2px 7px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+  }
+
+  .pill.ok { background: rgba(14, 118, 110, 0.12); color: var(--teal); }
+  .pill.wrap { background: rgba(180, 83, 9, 0.13); color: var(--amber); }
+  .pill.fail { background: var(--red-soft); color: var(--red); }
+
+  .len {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: 18px;
+    align-items: start;
+    margin-top: 20px;
+  }
+
+  .frame-card {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 20px;
+  }
+
+  .frame-card h3 { margin-bottom: 10px; }
+
+  .frame-card ol {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 13.5px;
+    color: #3c4757;
+  }
+
+  .frame-card li { margin-bottom: 7px; }
+
+  .frame-card code { white-space: nowrap; }
+
+  footer {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 0 28px 48px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  footer code { font-size: 11px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+
+  @media (max-width: 900px) {
+    .controls-layout, .rules, .two-col { grid-template-columns: 1fr; }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  @media (max-width: 640px) {
+    .hero-inner { padding: 44px 18px 34px; }
+    main { padding: 26px 14px 64px; }
+    footer { padding: 0 14px 40px; }
+    .viz { padding: 16px; }
+    .stats { grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stat { padding: 10px 12px; }
+    .stat-num { font-size: 16px; }
+    .ring { height: 56px; }
+    .danger-label { font-size: 7px; }
+    .custom-row { flex-wrap: wrap; }
+    .custom-row input { flex-basis: 110px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <p class="eyebrow">mu_vk · M4.2 · Frame uniforms and transforms</p>
+    <h1>The uniform ring, made visible</h1>
+    <p class="lede">
+      Each frame pushes a tiny <code>FrameUbo</code> into one persistent byte array and binds it with a
+      dynamic offset. The ring wraps forever, while two safety rules keep Vulkan valid and stop frames
+      in flight from overwriting each other's data.
+    </p>
+    <div class="stats" aria-label="Key constants">
+      <div class="stat">
+        <span class="stat-num">256 KiB</span>
+        <span class="stat-label">uniform ring · 262,144 B</span>
+      </div>
+      <div class="stat">
+        <span class="stat-num">16 KiB</span>
+        <span class="stat-label">descriptor range window · 16,384 B</span>
+      </div>
+      <div class="stat">
+        <span class="stat-num">256 B</span>
+        <span class="stat-label">offset alignment in this example</span>
+      </div>
+      <div class="stat">
+        <span class="stat-num">3</span>
+        <span class="stat-label">frames in flight</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+
+  <section class="viz" aria-labelledby="viz-title">
+    <div class="viz-head">
+      <div>
+        <h2 id="viz-title">Interactive ring</h2>
+        <p>
+          Push slices, watch the head wrap, and see why no allocation may start in the last 16 KiB.
+          Hover a bar for its exact offset and size.
+        </p>
+      </div>
+      <div class="chips" aria-live="polite">
+        <span class="chip">head <b id="chipHead">0</b></span>
+        <span class="chip">tail <b id="chipTail">0</b></span>
+        <span class="chip">used <b id="chipUsed">0</b></span>
+      </div>
+    </div>
+
+    <div class="ring-shell">
+      <div class="ring" id="ring" aria-label="Uniform ring from byte 0 to 262,144">
+        <div class="ring-grid"></div>
+        <div class="danger-zone" title="Last 16 KiB: offset + 16,384 would exceed the 256 KiB ring"></div>
+        <div class="layer" id="reservedLayer"></div>
+        <div class="layer" id="allocLayer"></div>
+        <div class="danger-label" title="Last 16 KiB: offset + 16,384 would exceed the 256 KiB ring">16 KiB<br>keep&#8209;clear</div>
+      </div>
+      <div class="marker-layer" id="markers"></div>
+    </div>
+    <div class="ticks" aria-hidden="true">
+      <span style="left: 0%">0</span>
+      <span style="left: 25%">64 KiB</span>
+      <span style="left: 50%">128 KiB</span>
+      <span style="left: 75%">192 KiB</span>
+      <span style="left: 100%">256 KiB</span>
+    </div>
+    <div class="legend">
+      <span class="legend-item"><span class="swatch live"></span> live slice (tiny slices drawn at min 3px)</span>
+      <span class="legend-item"><span class="swatch res"></span> reserved span from <code>tail</code> to <code>head</code></span>
+      <span class="legend-item"><span class="swatch danger"></span> last 16 KiB cannot host a start offset</span>
+    </div>
+
+    <div class="controls-layout">
+      <div class="panel">
+        <h3>Push a uniform slice</h3>
+        <div class="quick-row">
+          <button class="chip-btn primary" data-push="32">Push 32 B</button>
+          <button class="chip-btn" data-push="1024">Push 1 KiB</button>
+          <button class="chip-btn" data-push="8192">Push 8 KiB</button>
+          <button class="chip-btn" data-push="16384">Push 16 KiB</button>
+        </div>
+        <div class="custom-row">
+          <label for="sizeInput">Custom bytes</label>
+          <input id="sizeInput" type="number" min="1" max="16384" step="1" value="32" inputmode="numeric" aria-label="Uniform slice size in bytes">
+          <button id="customPush" class="primary" type="button">Push</button>
+        </div>
+        <div class="secondary-row">
+          <button id="nearEnd" class="preset" type="button" title="Set head = tail = 250,112">Near-end preset</button>
+          <button id="advanceTail" class="ghost" type="button" title="Simulate all in-flight frames completing">Complete frames (tail = head)</button>
+          <button id="resetBtn" class="ghost" type="button">Reset</button>
+        </div>
+      </div>
+
+      <div class="panel" aria-live="polite">
+        <h3>Next push preview</h3>
+        <div id="previewStatus" class="preview-status ok">will succeed</div>
+        <ol id="previewSteps" class="steps"></ol>
+      </div>
+    </div>
+
+    <div class="log">
+      <div class="log-head">
+        <h3>Push log</h3>
+        <span>newest first · last 6 attempts</span>
+      </div>
+      <div id="logList" class="log-list">
+        <div class="log-empty">No pushes yet. Try “Push 32 B”, then load the near-end preset to see a wrap.</div>
+      </div>
+    </div>
+  </section>
+
+ <section>
+    <h2>Why a ring at all?</h2>
+    <p class="section-intro">
+      The game updates a small <code>FrameUbo</code> every frame while the GPU may still be reading the
+      previous frame's copy. Instead of creating a new buffer or calling <code>vkUpdateDescriptorSets</code>
+      per frame, <code>mu_vk</code> keeps one large host-visible uniform buffer in a <em>ring</em>.
+      A descriptor points at the whole ring with range 16 KiB, and each draw binds a <strong>dynamic offset</strong>
+      that selects this frame's slice (<code>cmd_bind_frame_uniform</code>).
+    </p>
+    <div class="two-col">
+      <div class="frame-card">
+        <h3>What happens across a frame</h3>
+        <ol>
+          <li><code>frame_begin</code> saves the current head as this frame slot's <code>uniform_tail</code> snapshot.</li>
+          <li><code>uniform_push</code> aligns <code>head</code>, decides an offset inside the ring, checks that the slice does not collide with the oldest in-flight allocation, copies the bytes, and advances <code>head</code>.</li>
+          <li><code>cmd_bind_frame_uniform</code> binds set 1 with <code>dynamicOffset = slice.offset_bytes</code>. No descriptor set is updated.</li>
+          <li>When that frame slot completes and is reused, the ring's <code>uniform_tail</code> advances to the saved snapshot, freeing its slices for later pushes.</li>
+        </ol>
+      </div>
+      <div class="frame-card">
+        <h3>Two coordinates, one number line</h3>
+        <p style="font-size: 14px; color: #3c4757;">
+          <code>head</code> and <code>tail</code> are <strong>monotonic</strong> byte counters. They never reset to zero;
+          they only keep growing. The offset written into the descriptor is always
+          <code>head_aligned % 262,144</code>, which maps the counter back onto the physical ring.
+        </p>
+        <p style="font-size: 14px; color: #3c4757; margin-bottom: 0;">
+          That is why <code>tail</code> can sit at 250,112 while <code>head</code> has just wrapped to
+          262,176: the distance <code>head − tail</code> is the number of ring bytes reserved, and it must never exceed
+          262,144.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>The four rules inside <code>uniform_push</code></h2>
+    <p class="section-intro">
+      Every push follows the same four steps. The visualizer above executes this exact logic.
+    </p>
+
+    <div class="rules">
+      <article class="rule">
+        <div class="rule-num">1</div>
+        <h3>Align the head up</h3>
+        <pre><code><span class="c-kw">uint64_t</span> h = MU_ALIGN_UP(c-&gt;rings.uniform_head, align);
+<span class="c-com">/* align = max(minUniformBufferOffsetAlignment, 16) */</span>
+<span class="c-com">/* here align = 256 */</span></code></pre>
+        <p>
+          Vulkan requires the dynamic offset to respect <code>minUniformBufferOffsetAlignment</code>.
+          Rounding <code>head</code> <em>up</em> to the next multiple of 256 may leave a small gap after the
+          previous slice; <code>h</code> is the aligned start in monotonic coordinates.
+        </p>
+        <p class="len">
+          Example: head 544 → ceil(544 / 256) × 256 = 768.
+        </p>
+      </article>
+
+      <article class="rule">
+        <div class="rule-num">2</div>
+        <h3>Map to the ring and wrap if the window crosses</h3>
+        <pre><code><span class="c-kw">uint64_t</span> off = h % c-&gt;rings.uniform_size;
+<span class="c-kw">if</span> (off + window &gt; c-&gt;rings.uniform_size) {
+    h += c-&gt;rings.uniform_size - off;
+    off = <span class="c-num">0u</span>;
+}</code></pre>
+        <p>
+          The descriptor's range is <code>window</code> (16 KiB), so a binding at dynamic offset
+          <code>off</code> claims bytes <code>[off, off + 16384)</code>. If that interval would pass the end
+          of the ring, the push skips ahead to the next ring boundary and starts at offset 0.
+        </p>
+        <p class="len">
+          Bytes 245,760–262,143 can never be a start offset: even a 32-byte slice there would need
+          <code>off + 16,384 &gt; 262,144</code>.
+        </p>
+      </article>
+
+      <article class="rule">
+        <div class="rule-num">3</div>
+        <h3>Check clearance against the tail</h3>
+        <pre><code><span class="c-kw">if</span> ((h + size_bytes) - c-&gt;rings.uniform_tail &gt; c-&gt;rings.uniform_size)
+    <span class="c-kw">return false</span>;</code></pre>
+        <p>
+          This is the frames-in-flight guard. The newly reserved monotonic span
+          <code>[tail, h + size)</code> must fit in one ring's worth of bytes, otherwise the push would
+          overwrite memory that an uncompleted frame may still be reading.
+        </p>
+        <p class="len">
+          Failing is safe: the caller either pushes fewer slices this frame or waits for a frame slot
+          to complete so <code>tail</code> advances.
+        </p>
+      </article>
+
+      <article class="rule">
+        <div class="rule-num">4</div>
+        <h3>Copy and advance the head</h3>
+        <pre><code>c-&gt;rings.uniform_head = h + size_bytes;
+memcpy(c-&gt;rings.uniform_mapped + off, src, size_bytes);
+out-&gt;offset_bytes = off;
+out-&gt;size_bytes   = size_bytes;</code></pre>
+        <p>
+          The returned <code>Slice</code> is only valid for the frame that allocated it. Copy into the
+          mapped ring immediately, pass the slice to <code>cmd_bind_frame_uniform</code>, and never cache a
+          slice for use in a later frame — the tail can reclaim those bytes as soon as the frame completes.
+        </p>
+        <p class="len">
+          Notice <code>head</code> stores the unrounded end <code>h + size</code>; the next push rounds it up.
+        </p>
+      </article>
+    </div>
+
+    <div class="note-callout">
+      <strong>The rule of thumb:</strong> the uniform ring is a monotonic conveyor belt folded into a circle.
+      Align the write head upward, wrap when the 16 KiB descriptor window will not fit before the end,
+      and make sure the distance from <code>tail</code> to the new end never exceeds the ring size.
+      <code>tail</code> is the only part that moves memory back into the free pool — and it moves only
+      after a frame slot completes.
+    </div>
+  </section>
+
+  <section>
+    <h2>A worked sequence</h2>
+    <p class="section-intro">
+      Tail is the monotonic position after the oldest still-live slice. Values are bytes.
+      You can reproduce the near-end rows by clicking <em>Near-end preset</em> in the visualizer.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>head before</th>
+            <th>tail</th>
+            <th>push</th>
+            <th>aligned h</th>
+            <th>offset / wrap</th>
+            <th>tail clearance</th>
+            <th>result</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>0</td>
+            <td>0</td>
+            <td>16</td>
+            <td>0</td>
+            <td>off = 0 % 262,144 = 0</td>
+            <td>(0 + 16) − 0 = 16 ≤ 262,144</td>
+            <td><span class="pill ok">ok</span> head 16 · off 0</td>
+          </tr>
+          <tr>
+            <td>16</td>
+            <td>0</td>
+            <td>16</td>
+            <td>256</td>
+            <td>off = 256</td>
+            <td>(256 + 16) − 0 = 272 ≤ 262,144</td>
+            <td><span class="pill ok">ok</span> head 272 · off 256</td>
+          </tr>
+          <tr>
+            <td>272</td>
+            <td>0</td>
+            <td>16</td>
+            <td>512</td>
+            <td>off = 512</td>
+            <td>(512 + 16) − 0 = 528 ≤ 262,144</td>
+            <td><span class="pill ok">ok</span> head 528 · off 512</td>
+          </tr>
+          <tr>
+            <td>528</td>
+            <td>0</td>
+            <td>16</td>
+            <td>768</td>
+            <td>off = 768</td>
+            <td>(768 + 16) − 0 = 784 ≤ 262,144</td>
+            <td><span class="pill ok">ok</span> head 784 · off 768</td>
+          </tr>
+          <tr>
+            <td>250,112</td>
+            <td>250,112</td>
+            <td>32</td>
+            <td>250,112</td>
+            <td>250,112 + 16,384 = 266,496 &gt; 262,144 → h = 262,144, off = 0</td>
+            <td>(262,144 + 32) − 250,112 = 12,064 ≤ 262,144</td>
+            <td><span class="pill wrap">wrap</span> head 262,176 · off 0</td>
+          </tr>
+          <tr>
+            <td>262,176</td>
+            <td>250,112</td>
+            <td>32</td>
+            <td>262,400</td>
+            <td>off = 262,400 % 262,144 = 256</td>
+            <td>(262,400 + 32) − 250,112 = 12,320 ≤ 262,144</td>
+            <td><span class="pill ok">ok</span> head 262,432 · off 256</td>
+          </tr>
+          <tr>
+            <td>250,112</td>
+            <td>0</td>
+            <td>32</td>
+            <td>250,112</td>
+            <td>250,112 + 16,384 = 266,496 &gt; 262,144 → h = 262,144, off = 0</td>
+            <td>(262,144 + 32) − 0 = 262,176 &gt; 262,144</td>
+            <td><span class="pill fail">fail</span> advance tail first</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <p>
+    Source mapping: <code>desktop/mu_vk_impl.c</code> — <code>uniform_push</code> (around line 985),
+    <code>cmd_bind_frame_uniform</code> (around line 3915), frame tail snapshots in <code>frame_begin</code>
+    (around line 3420) and completion (around line 3252). Constants:
+    <code>MU_VK_RING_UNIFORM_DEFAULT_BYTES = 256 KiB</code>, <code>kFrameUboWindowBytes = 16384</code>,
+    <code>kMinUniformAlign = 16</code>. See also <code>docs/GUIDE.html</code> §2.4–2.5.
+  </p>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  var RING = 262144;
+  var WINDOW = 16384;
+  var ALIGN = 256;
+
+  var head = 0;
+  var tail = 0;
+  var allocs = [];
+  var logEntries = [];
+  var nextAllocId = 0;
+  var pushSeq = 0;
+  var lastAllocId = null;
+  var pulsed = Object.create(null);
+
+  var el = {
+    chipHead: document.getElementById("chipHead"),
+    chipTail: document.getElementById("chipTail"),
+    chipUsed: document.getElementById("chipUsed"),
+    reservedLayer: document.getElementById("reservedLayer"),
+    allocLayer: document.getElementById("allocLayer"),
+    markers: document.getElementById("markers"),
+    sizeInput: document.getElementById("sizeInput"),
+    customPush: document.getElementById("customPush"),
+    nearEnd: document.getElementById("nearEnd"),
+    advanceTail: document.getElementById("advanceTail"),
+    resetBtn: document.getElementById("resetBtn"),
+    previewStatus: document.getElementById("previewStatus"),
+    previewSteps: document.getElementById("previewSteps"),
+    logList: document.getElementById("logList")
+  };
+
+  function fmt(n) {
+    return Number(n).toLocaleString("en-US");
+  }
+
+  function pct(bytes) {
+    return (bytes / RING) * 100;
+  }
+
+  function planPush(curHead, curTail, rawSize) {
+    var size = Math.round(Number(rawSize));
+    var p = {
+      seq: 0,
+      size: size,
+      headBefore: curHead,
+      tail: curTail,
+      ok: false,
+      error: null
+    };
+
+    if (!isFinite(size) || size <= 0) {
+      p.error = "size must be a positive number of bytes";
+      return p;
+    }
+    if (size > WINDOW) {
+      p.error = "size " + fmt(size) + " B exceeds the 16 KiB window (" + fmt(WINDOW) + " B)";
+      return p;
+    }
+
+    var aligned = Math.floor((curHead + ALIGN - 1) / ALIGN) * ALIGN;
+    var h = aligned;
+    var offBefore = h % RING;
+    var off = offBefore;
+    var wrapped = false;
+
+    p.aligned = aligned;
+    p.offBeforeWrap = offBefore;
+    p.wrapSum = offBefore + WINDOW;
+    p.wrapped = false;
+    p.hAfterWrap = h;
+    p.off = off;
+    p.gap = null;
+    p.gapOk = false;
+    p.headAfter = null;
+
+    if (off + WINDOW > RING) {
+      wrapped = true;
+      h += RING - off;
+      off = 0;
+    }
+
+    var gap = (h + size) - curTail;
+    p.wrapped = wrapped;
+    p.hAfterWrap = h;
+    p.off = off;
+    p.gap = gap;
+    p.gapOk = gap <= RING;
+
+    if (p.gapOk) {
+      p.ok = true;
+      p.headAfter = h + size;
+    } else {
+      p.error = "ring full: (h + size) − tail = " + fmt(gap) + " > " + fmt(RING);
+    }
+    return p;
+  }
+
+  function buildSteps(p) {
+    var items = [];
+
+    if (p.aligned === undefined) {
+      items.push({ cls: "fail", text: p.error });
+      return items;
+    }
+
+    items.push({
+      cls: "",
+      text: "head " + fmt(p.headBefore) + " → align_up(" + fmt(p.headBefore) + ", " + fmt(ALIGN) + ") = " + fmt(p.aligned)
+    });
+
+    if (p.wrapped) {
+      items.push({
+        cls: "wrap",
+        text: "off = " + fmt(p.offBeforeWrap) + "; off + " + fmt(WINDOW) + " = " + fmt(p.wrapSum) + " > " + fmt(RING) + " → wrap: h = " + fmt(p.hAfterWrap) + ", off = 0"
+      });
+    } else {
+      items.push({
+        cls: "",
+        text: "off = " + fmt(p.aligned) + " % " + fmt(RING) + " = " + fmt(p.off) + "; off + " + fmt(WINDOW) + " = " + fmt(p.wrapSum) + " ≤ " + fmt(RING) + " → no wrap"
+      });
+    }
+
+    items.push({
+      cls: p.gapOk ? "ok" : "fail",
+      text: "gap = (" + fmt(p.hAfterWrap) + " + " + fmt(p.size) + ") − tail " + fmt(p.tail) + " = " + fmt(p.gap) + (p.gapOk ? " ≤ " : " > ") + fmt(RING) + (p.gapOk ? " → clears" : " → does not fit")
+    });
+
+    if (p.ok) {
+      items.push({
+        cls: "ok",
+        text: "SUCCESS → offset " + fmt(p.off) + ", new head " + fmt(p.headAfter)
+      });
+    } else {
+      items.push({
+        cls: "fail",
+        text: "FAIL → " + p.error
+      });
+    }
+    return items;
+  }
+
+  function renderPreview() {
+    var size = Math.round(Number(el.sizeInput.value));
+    if (!isFinite(size)) size = 0;
+    var p = planPush(head, tail, size);
+
+    el.previewStatus.textContent = p.ok ? "will succeed" : "will fail";
+    el.previewStatus.className = "preview-status " + (p.ok ? "ok" : "fail");
+
+    var steps = buildSteps(p);
+    el.previewSteps.innerHTML = "";
+    steps.forEach(function (s) {
+      var li = document.createElement("li");
+      if (s.cls) li.className = s.cls;
+      li.textContent = s.text;
+      el.previewSteps.appendChild(li);
+    });
+  }
+
+  function renderLog() {
+    el.logList.innerHTML = "";
+    if (logEntries.length === 0) {
+      var empty = document.createElement("div");
+      empty.className = "log-empty";
+      empty.textContent = "No pushes yet. Try “Push 32 B”, then load the near-end preset to see a wrap.";
+      el.logList.appendChild(empty);
+      return;
+    }
+
+    logEntries.forEach(function (entry) {
+      var div = document.createElement("div");
+
+      if (entry.note) {
+        div.className = "log-entry note";
+        div.textContent = entry.note;
+        el.logList.appendChild(div);
+        return;
+      }
+
+      var p = entry;
+      div.className = "log-entry" + (p.ok ? "" : " fail");
+
+      var title = document.createElement("span");
+      title.className = "log-title";
+      title.textContent = "#" + p.seq + " · " + fmt(p.size) + " B · " +
+        (p.ok ? "SUCCESS → off " + fmt(p.off) + " · head " + fmt(p.headAfter) : "FAIL");
+
+      var detail = document.createElement("span");
+      detail.className = "log-detail";
+      if (p.aligned === undefined) {
+        detail.textContent = p.error;
+      } else {
+        var bits = [];
+        bits.push("align " + fmt(p.aligned));
+        if (p.wrapped) {
+          bits.push("wrap @ off " + fmt(p.offBeforeWrap) + " → h " + fmt(p.hAfterWrap) + ", off 0");
+        } else {
+          bits.push("off " + fmt(p.off));
+        }
+        if (p.ok) {
+          bits.push("gap " + fmt(p.gap) + " ≤ " + fmt(RING));
+        } else {
+          bits.push("gap " + fmt(p.gap) + " > " + fmt(RING));
+        }
+        detail.textContent = bits.join(" · ");
+      }
+
+      div.appendChild(title);
+      div.appendChild(detail);
+      el.logList.appendChild(div);
+    });
+  }
+
+  function reservedSegments(tailPos, headPos) {
+    var len = headPos - tailPos;
+    if (len <= 0) return [];
+    if (len >= RING) return [{ start: 0, len: RING }];
+    var start = ((tailPos % RING) + RING) % RING;
+    var first = Math.min(len, RING - start);
+    var segs = [{ start: start, len: first }];
+    if (len > first) segs.push({ start: 0, len: len - first });
+    return segs;
+  }
+
+  function renderRing() {
+    var used = head - tail;
+
+    el.chipHead.textContent = fmt(head);
+    el.chipTail.textContent = fmt(tail);
+    el.chipUsed.textContent = fmt(used) + " B";
+
+    // Reserved span [tail, head) mapped onto the ring.
+    el.reservedLayer.innerHTML = "";
+    var segs = reservedSegments(tail, head);
+    segs.forEach(function (seg) {
+      var d = document.createElement("div");
+      d.className = "seg-reserved";
+      d.style.left = pct(seg.start) + "%";
+      d.style.width = pct(seg.len) + "%";
+      d.title = "reserved span: monotonic " + fmt(tail) + " → " + fmt(head);
+      el.reservedLayer.appendChild(d);
+    });
+
+    // Live allocations that still sit above tail.
+    el.allocLayer.innerHTML = "";
+    allocs.forEach(function (a) {
+      if (a.headAfter <= tail) return;
+      var d = document.createElement("div");
+      d.className = "seg-alloc" + (a.id === lastAllocId && !pulsed[a.id] ? " pulse" : "");
+      if (a.id === lastAllocId && !pulsed[a.id]) pulsed[a.id] = true;
+      d.style.left = pct(a.off) + "%";
+      d.style.width = Math.max(pct(a.size), 0.28) + "%";
+      d.style.minWidth = "3px";
+      d.title = "slice #" + a.id + ": " + fmt(a.size) + " B at offset " + fmt(a.off) +
+        " (covers " + fmt(a.off) + "–" + fmt(a.off + a.size) + ")";
+      el.allocLayer.appendChild(d);
+    });
+
+    // Tail / head markers.
+    el.markers.innerHTML = "";
+    var hp = ((head % RING) + RING) % RING;
+    var tp = ((tail % RING) + RING) % RING;
+
+    if (hp === tp) {
+      addMarker(hp, head === tail ? "head = tail" : "head · tail", "both");
+    } else {
+      addMarker(tp, "tail", "tail");
+      addMarker(hp, "head", "head");
+    }
+  }
+
+  function addMarker(pos, label, cls) {
+    var p = pct(pos);
+    var m = document.createElement("div");
+    m.className = "marker " + cls;
+    m.style.left = p + "%";
+    if (p < 10) m.classList.add("edge-left");
+    else if (p > 90) m.classList.add("edge-right");
+
+    var lab = document.createElement("span");
+    lab.className = "marker-label";
+    lab.textContent = label;
+    m.appendChild(lab);
+    el.markers.appendChild(m);
+  }
+
+  function renderAll() {
+    renderRing();
+    renderPreview();
+    renderLog();
+  }
+
+  function addNote(text) {
+    logEntries.unshift({ note: text });
+    if (logEntries.length > 6) logEntries.length = 6;
+  }
+
+  function pushSize(rawSize) {
+    var p = planPush(head, tail, rawSize);
+    p.seq = ++pushSeq;
+    if (p.ok) {
+      head = p.headAfter;
+      nextAllocId += 1;
+      lastAllocId = nextAllocId;
+      allocs.push({
+        id: nextAllocId,
+        off: p.off,
+        size: p.size,
+        headAfter: p.headAfter
+      });
+    }
+    logEntries.unshift(p);
+    if (logEntries.length > 6) logEntries.length = 6;
+    renderAll();
+  }
+
+  function resetState(note) {
+    head = 0;
+    tail = 0;
+    allocs = [];
+    logEntries = [];
+    nextAllocId = 0;
+    pushSeq = 0;
+    lastAllocId = null;
+    pulsed = Object.create(null);
+    if (note) addNote(note);
+    renderAll();
+  }
+
+  function setNearEnd() {
+    head = 250112;
+    tail = 250112;
+    allocs = [];
+    logEntries = [];
+    nextAllocId = 0;
+    pushSeq = 0;
+    lastAllocId = null;
+    pulsed = Object.create(null);
+    el.sizeInput.value = "32";
+    addNote("Near-end preset loaded: head = tail = 250,112. The next 32 B push cannot use offset 250,112 because 250,112 + 16,384 > 262,144, so it wraps to offset 0.");
+    renderAll();
+  }
+
+  function advanceTail() {
+    if (tail === head) {
+      addNote("Tail is already at head — nothing to free.");
+      renderAll();
+      return;
+    }
+    var before = tail;
+    tail = head;
+    allocs = allocs.filter(function (a) { return a.headAfter > tail; });
+    addNote("Frames completed: tail advanced from " + fmt(before) + " to " + fmt(tail) + ", freeing " + fmt(tail - before) + " B.");
+    renderAll();
+  }
+
+  document.querySelectorAll("[data-push]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var size = Number(btn.getAttribute("data-push"));
+      el.sizeInput.value = String(size);
+      pushSize(size);
+    });
+  });
+
+  el.customPush.addEventListener("click", function () {
+    pushSize(el.sizeInput.value);
+  });
+
+  el.sizeInput.addEventListener("input", function () {
+    renderPreview();
+  });
+
+  el.sizeInput.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") pushSize(el.sizeInput.value);
+  });
+
+  el.nearEnd.addEventListener("click", setNearEnd);
+  el.advanceTail.addEventListener("click", advanceTail);
+  el.resetBtn.addEventListener("click", function () {
+    el.sizeInput.value = "32";
+    resetState("Ring reset: head = tail = 0.");
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 /*
  * mu_platform_mobile.h -- thin mobile/headless platform seam for mu_vk_mobile.
  *
- * Mirrors mu_vk/mu_platform.h shape. Swap backend .c TU without changing games:
+ * Mirrors desktop/mu_platform.h shape. Swap backend .c TU without changing games:
  *   - mu_platform_android_game.c   (GameActivity prefab; preferred for new apps)
  *   - mu_platform_android_native.c (legacy NativeActivity)
  *   - mu_platform_headless.c       (Linux Vulkan / lavapipe host test backend)

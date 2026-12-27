@@ -8,8 +8,10 @@
  */
 
 #define MU_VK_IMPLEMENTATION
+#include "mu/mu_files.h"
 #include "mu/mu_id_pool.h"
 #include "mu_vk.h"
+#include "mu_vk_prof.h"
 
 #include <volk.h>
 #include "mu_vk_vma.h"
@@ -18,6 +20,65 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#if MU_VK_PROFILE
+struct MuVkProf {
+    mu_stats       frame_stats;
+    mu_stats       wait_stats;
+    mu_stats       submit_stats;
+    mu_alloc_stats cpu_alloc;
+
+    VkQueryPool    qpools[MU_VK_FRAMES_IN_FLIGHT];
+    uint32_t       q_count[MU_VK_FRAMES_IN_FLIGHT];
+    uint32_t       span_count[MU_VK_FRAMES_IN_FLIGHT];
+    uint32_t       frame_span_id[MU_VK_FRAMES_IN_FLIGHT];
+    char           span_names[MU_VK_FRAMES_IN_FLIGHT][MU_VK_PROF_MAX_GPU_SPANS][MU_VK_PROF_SPAN_NAME_LEN];
+    uint32_t       span_qbegin[MU_VK_FRAMES_IN_FLIGHT][MU_VK_PROF_MAX_GPU_SPANS];
+    uint32_t       span_qend[MU_VK_FRAMES_IN_FLIGHT][MU_VK_PROF_MAX_GPU_SPANS];
+    float          timestamp_period_ns;
+    bool           timestamps_supported;
+
+    GpuSpan        last_spans[MU_VK_PROF_MAX_GPU_SPANS];
+    uint32_t       last_span_count;
+    double         last_gpu_frame_ms;
+    bool           last_gpu_valid;
+
+    double         last_frame_ms;
+    double         last_wait_ms;
+    double         last_submit_ms;
+    double         frame_start_ms;
+    double         last_log_ms;
+
+    FrameCounters  cur_cnt;
+    FrameCounters  last_cnt;
+    uint32_t       last_reaped;
+    uint64_t       ubo_peak, vbo_peak, staging_peak;
+    uint64_t       ubo_last, vbo_last, staging_last;
+
+    uint64_t       mem_bytes[MEM_CAT_COUNT];
+    uint64_t       mem_cap_bytes;
+    uint32_t       warn_pct;
+    uint32_t       crit_pct;
+    bool           has_ext_budget;
+};
+
+static double prof_now_ms(void) {
+    return (double)mu_time_now() * 1e-6;
+}
+
+static void prof_mem_add(Ctx *c, uint32_t cat, uint64_t bytes) {
+    if (c && c->prof && cat < MEM_CAT_COUNT) {
+        c->prof->mem_bytes[cat] += bytes;
+    }
+}
+
+static void prof_mem_sub(Ctx *c, uint32_t cat, uint64_t bytes) {
+    if (c && c->prof && cat < MEM_CAT_COUNT) {
+        if (c->prof->mem_bytes[cat] >= bytes) c->prof->mem_bytes[cat] -= bytes;
+        else c->prof->mem_bytes[cat] = 0u;
+    }
+}
+#endif /* MU_VK_PROFILE */
 
 /* ----------------------------------------------------------------------- */
 /* Named tunables and constants (AGENTS.md Rule 16)                        */
@@ -428,9 +489,15 @@ static void retire_callback(void *ptr, void *user) {
 
     switch ((enum RetireKind)r->kind) {
         case RETIRE_BUFFER:
+#if MU_VK_PROFILE
+            prof_mem_sub(c, r->u.buffer.mem_cat, r->u.buffer.alloc_bytes);
+#endif
             mu_vk_vma_destroy_buffer(c->device.vma, r->u.buffer.buffer, r->u.buffer.alloc);
             break;
         case RETIRE_IMAGE:
+#if MU_VK_PROFILE
+            prof_mem_sub(c, r->u.image.mem_cat, r->u.image.alloc_bytes);
+#endif
             mu_vk_vma_destroy_image(c->device.vma, r->u.image.image, r->u.image.alloc);
             break;
         case RETIRE_VIEW:
@@ -554,7 +621,12 @@ static void reap_completed(Ctx *c) {
     uint64_t completed = 0u;
     if (c->device.timeline_semaphore &&
         vkGetSemaphoreCounterValue(c->device.device, c->device.timeline_semaphore, &completed) == VK_SUCCESS) {
-        mu_deferred_free_reap(&c->deletes.queue, completed);
+        uint32_t reaped = mu_deferred_free_reap(&c->deletes.queue, completed);
+#if MU_VK_PROFILE
+        if (c->prof) c->prof->last_reaped += reaped;
+#else
+        (void)reaped;
+#endif
     }
 }
 
@@ -856,6 +928,12 @@ static bool init_rings(Ctx *c) {
                             &r->staging, &r->staging_alloc, &r->staging_mapped)) {
         return false;
     }
+#if MU_VK_PROFILE
+    prof_mem_add(c, MEM_CAT_RINGS,
+                 mu_vk_vma_get_alloc_size(alloc, r->uniform_alloc) +
+                 mu_vk_vma_get_alloc_size(alloc, r->vertex_alloc) +
+                 mu_vk_vma_get_alloc_size(alloc, r->staging_alloc));
+#endif
 
     /* Point set 1 binding 0 at rings.uniform once (dynamic offset selects slice).
      * Range must satisfy dynamicOffset + range <= ring_size (VUID 01979). */
@@ -1504,11 +1582,16 @@ GpuStatus init_ctx(Ctx *c, const CtxDesc *desc) {
     }
 
     /* Enable optional device extensions if present. */
+    bool has_mem_budget = false;
     uint32_t pd_ec = 0u;
     vkEnumerateDeviceExtensionProperties(c->device.physical, NULL, &pd_ec, NULL);
     VkExtensionProperties *pd_ep = (VkExtensionProperties *)malloc((size_t)pd_ec * sizeof(VkExtensionProperties));
     if (pd_ep) {
         vkEnumerateDeviceExtensionProperties(c->device.physical, NULL, &pd_ec, pd_ep);
+        if (has_vk_ext(pd_ep, pd_ec, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME)) {
+            ext_push(req_dev_exts, &req_dev_ext_count, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+            has_mem_budget = true;
+        }
         if (c->runtime.validation_enabled &&
             has_vk_ext(pd_ep, pd_ec, VK_KHR_SHADER_NON_SEMANTIC_INFO_EXTENSION_NAME)) {
             ext_push(req_dev_exts, &req_dev_ext_count, VK_KHR_SHADER_NON_SEMANTIC_INFO_EXTENSION_NAME);
@@ -1660,12 +1743,56 @@ GpuStatus init_ctx(Ctx *c, const CtxDesc *desc) {
     vkGetDeviceQueue(c->device.device, c->device.present_family, 0u, &c->device.present_queue);
     c->device.enabled_features = c->config.want_features;
 
-    /* VMA allocator via C shim (BDA enabled). */
+    /* VMA allocator via C shim (BDA enabled; opportunistic VK_EXT_memory_budget). */
     if (mu_vk_vma_create(c->device.physical, c->device.device, c->instance.instance,
-                         &c->device.vma) != VK_SUCCESS) {
+                         has_mem_budget, &c->device.vma) != VK_SUCCESS) {
         shutdown_ctx(c);
         return set_error(c, STATUS_ERROR, "vmaCreateAllocator failed");
     }
+
+#if MU_VK_PROFILE
+    c->prof = (struct MuVkProf *)calloc(1u, sizeof(struct MuVkProf));
+    if (!c->prof) {
+        shutdown_ctx(c);
+        return set_error(c, STATUS_ERROR, "profiler alloc failed");
+    }
+    mu_stats_init(&c->prof->frame_stats,  64u, 0.05, 100.0);
+    mu_stats_init(&c->prof->wait_stats,   64u, 0.01, 100.0);
+    mu_stats_init(&c->prof->submit_stats, 64u, 0.01, 100.0);
+    mu_alloc_stats_init(&c->prof->cpu_alloc, NULL, NULL, NULL, NULL);
+    c->prof->has_ext_budget      = has_mem_budget;
+    c->prof->mem_cap_bytes       = desc->mem_budget_cap_bytes;
+    c->prof->warn_pct            = desc->mem_warn_pct ? desc->mem_warn_pct : MU_VK_PROF_DEFAULT_WARN_PCT;
+    c->prof->crit_pct            = desc->mem_crit_pct ? desc->mem_crit_pct : MU_VK_PROF_DEFAULT_CRIT_PCT;
+    c->prof->timestamp_period_ns = c->device.properties.limits.timestampPeriod;
+    c->prof->last_log_ms         = prof_now_ms();
+    {
+        uint32_t qfc = 0u;
+        vkGetPhysicalDeviceQueueFamilyProperties(c->device.physical, &qfc, NULL);
+        VkQueueFamilyProperties *qfp = qfc ? (VkQueueFamilyProperties *)malloc(qfc * sizeof(*qfp)) : NULL;
+        if (qfp) {
+            vkGetPhysicalDeviceQueueFamilyProperties(c->device.physical, &qfc, qfp);
+            if (c->device.graphics_family < qfc) {
+                c->prof->timestamps_supported =
+                    (qfp[c->device.graphics_family].timestampValidBits > 0u) &&
+                    (c->device.properties.limits.timestampPeriod > 0.0f);
+            }
+            free(qfp);
+        }
+    }
+    if (c->prof->timestamps_supported) {
+        for (uint32_t i = 0; i < MU_VK_FRAMES_IN_FLIGHT; ++i) {
+            VkQueryPoolCreateInfo qpci;
+            memset(&qpci, 0, sizeof(qpci));
+            qpci.sType      = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+            qpci.queryType  = VK_QUERY_TYPE_TIMESTAMP;
+            qpci.queryCount = MU_VK_PROF_MAX_GPU_SPANS * 2u;
+            if (vkCreateQueryPool(c->device.device, &qpci, NULL, &c->prof->qpools[i]) != VK_SUCCESS) {
+                c->prof->timestamps_supported = false;
+            }
+        }
+    }
+#endif
 
     /* Optional VkPipelineCache import. */
     VkPipelineCacheCreateInfo pcc_ci;
@@ -1803,6 +1930,15 @@ void shutdown_ctx(Ctx *c) {
             if (c->frames[i].image_available) vkDestroySemaphore(dev, c->frames[i].image_available, NULL);
             if (c->frames[i].cmdbuf_pool)     vkDestroyCommandPool(dev, c->frames[i].cmdbuf_pool, NULL);
         }
+#if MU_VK_PROFILE
+        if (c->prof) {
+            for (uint32_t i = 0; i < MU_VK_FRAMES_IN_FLIGHT; ++i) {
+                if (c->prof->qpools[i]) vkDestroyQueryPool(dev, c->prof->qpools[i], NULL);
+            }
+            free(c->prof);
+            c->prof = NULL;
+        }
+#endif
         destroy_rings(c);
         destroy_bindless(c);
         if (c->device.timeline_semaphore) vkDestroySemaphore(dev, c->device.timeline_semaphore, NULL);
@@ -1910,6 +2046,11 @@ Buffer create_buffer(Ctx *c, const BufferDesc *desc) {
     rec.memory     = desc->memory;
     rec.mapped     = (desc->memory == MEM_DEVICE_LOCAL) ? NULL : mapped;
     rec.debug_name = desc->debug_name;
+#if MU_VK_PROFILE
+    rec.alloc_bytes = mu_vk_vma_get_alloc_size(c->device.vma, alloc);
+    rec.mem_cat     = MEM_CAT_BUFFERS;
+    prof_mem_add(c, rec.mem_cat, rec.alloc_bytes);
+#endif
     if (desc->usage & BUFFER_USAGE_SHADER_DEVICE_ADDRESS) {
         VkBufferDeviceAddressInfo bdai = {
             VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, NULL, vk_buf
@@ -1931,6 +2072,10 @@ void destroy_buffer(Ctx *c, Buffer b) {
     rr.kind            = RETIRE_BUFFER;
     rr.u.buffer.buffer = rec->vk;
     rr.u.buffer.alloc  = rec->alloc;
+#if MU_VK_PROFILE
+    rr.u.buffer.alloc_bytes = rec->alloc_bytes;
+    rr.u.buffer.mem_cat     = rec->mem_cat;
+#endif
     push_retire(c, &rr);
     mu_handle_pool_free(&c->registries.buffers, b.h);
 }
@@ -2009,6 +2154,9 @@ GpuStatus buffer_upload_staged(Ctx *c, Buffer dst, uint64_t dst_offset_bytes,
     MU_ASSERT(c);
     BufferRecord *rec = (BufferRecord *)mu_handle_pool_get(&c->registries.buffers, dst.h);
     if (!rec) return STATUS_BAD_PARAM;
+#if MU_VK_PROFILE
+    if (c->prof) c->prof->cur_cnt.upload_bytes += staged.size_bytes;
+#endif
     return submit_buffer_copy_now(c, rec->vk, dst_offset_bytes, staged.offset_bytes,
                                   staged.size_bytes, out_ready_timeline);
 }
@@ -2154,6 +2302,12 @@ Image create_image(Ctx *c, const ImageDesc *desc, ImageView *out_default_view) {
     rec.sample_count   = samples;
     rec.current_layout = LAYOUT_UNDEFINED;
     rec.debug_name     = desc->debug_name;
+#if MU_VK_PROFILE
+    rec.alloc_bytes = mu_vk_vma_get_alloc_size(c->device.vma, alloc);
+    rec.mem_cat     = (desc->usage & (IMAGE_USAGE_COLOR_ATTACHMENT | IMAGE_USAGE_DEPTH_ATTACHMENT))
+                      ? MEM_CAT_RENDER_TARGETS : MEM_CAT_TEXTURES;
+    prof_mem_add(c, rec.mem_cat, rec.alloc_bytes);
+#endif
     if (mips > 1u || layers > 1u) {
         rec.subresource_layouts = (ImageLayout *)calloc((size_t)mips * (size_t)layers, sizeof(ImageLayout));
     }
@@ -2183,6 +2337,10 @@ void destroy_image(Ctx *c, Image img) {
     rr.kind          = RETIRE_IMAGE;
     rr.u.image.image = rec->vk;
     rr.u.image.alloc = rec->alloc;
+#if MU_VK_PROFILE
+    rr.u.image.alloc_bytes = rec->alloc_bytes;
+    rr.u.image.mem_cat     = rec->mem_cat;
+#endif
     push_retire(c, &rr);
     mu_handle_pool_free(&c->registries.images, img.h);
 }
@@ -2322,6 +2480,9 @@ static GpuStatus enqueue_image_upload(Ctx *c, Image img, uint32_t mip, uint32_t 
     u->valid           = true;
 
     if (out_ready_timeline) *out_ready_timeline = c->device.timeline_counter + 1u;
+#if MU_VK_PROFILE
+    if (c->prof) c->prof->cur_cnt.upload_bytes += size_bytes;
+#endif
     return STATUS_OK;
 }
 
@@ -2516,21 +2677,208 @@ Shader create_shader(Ctx *c, const ShaderDesc *desc) {
     return h;
 }
 
+static char *dup_cstr(const char *s) {
+    if (!s) return NULL;
+    size_t n = strlen(s) + 1u;
+    char *p = (char *)MU_MALLOC(n);
+    if (p) memcpy(p, s, n);
+    return p;
+}
+
+static bool file_mtime_ns(const char *path, uint64_t *out_ns) {
+    *out_ns = 0u;
+    if (!path || !path[0]) return false;
+#if defined(_WIN32)
+    struct _stat64 st;
+    if (_stat64(path, &st) != 0) return false;
+    *out_ns = (uint64_t)st.st_mtime * 1000000000ull;
+    return true;
+#else
+    struct stat st;
+    if (stat(path, &st) != 0) return false;
+    *out_ns = (uint64_t)st.st_mtim.tv_sec * 1000000000ull + (uint64_t)st.st_mtim.tv_nsec;
+    return true;
+#endif
+}
+
+static void make_spv_cache_path(const char *slang_path, char *out, uint32_t out_cap) {
+    char base[256];
+    uint32_t blen = mu_files_basename(base, (uint32_t)sizeof(base), slang_path);
+    if (blen > 6u && strcmp(base + blen - 6u, ".slang") == 0) {
+        base[blen - 6u] = '\0';
+    }
+    snprintf(out, out_cap, "build/%s.spv", base);
+}
+
+static bool has_unsafe_shell_char(const char *s) {
+    for (; *s; ++s) {
+        unsigned char ch = (unsigned char)*s;
+        if (ch == '"' || ch == '\'' || ch == '`' || ch == '$' || ch == '\\' ||
+            ch == ';' || ch == '&' || ch == '|' || ch == '\n' || ch == '\r') {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool compile_slang_to_spv(const char *slang_path, const char *spv_path) {
+    const char *slangc = getenv("SLANGC");
+    if (!slangc || !slangc[0]) slangc = "slangc";
+    if (has_unsafe_shell_char(slangc) || has_unsafe_shell_char(slang_path) || has_unsafe_shell_char(spv_path)) {
+        fprintf(stderr, "[mu_vk] unsafe character in slang compile path: %s\n", slang_path);
+        return false;
+    }
+    mu_files_mkdirs("build");
+    char tmp_path[512];
+    int tn = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", spv_path);
+    if (tn < 0 || (size_t)tn >= sizeof(tmp_path)) return false;
+
+    char cmd[1536];
+    int cn = snprintf(cmd, sizeof(cmd),
+                      "\"%s\" \"%s\" -target spirv -profile spirv_1_5 -o \"%s\"",
+                      slangc, slang_path, tmp_path);
+    if (cn < 0 || (size_t)cn >= sizeof(cmd)) return false;
+
+    int rc = system(cmd);
+    if (rc != 0) {
+        remove(tmp_path);
+        fprintf(stderr, "[mu_vk] slangc failed (%d): %s\n", rc, slang_path);
+        return false;
+    }
+    if (rename(tmp_path, spv_path) != 0) {
+        remove(tmp_path);
+        fprintf(stderr, "[mu_vk] failed to replace %s\n", spv_path);
+        return false;
+    }
+    return true;
+}
+
+static bool scan_spirv_entries(const void *data, uint64_t size_bytes,
+                               char vs_out[64], char fs_out[64], char cs_out[64]) {
+    vs_out[0] = '\0';
+    fs_out[0] = '\0';
+    cs_out[0] = '\0';
+    if (!data || size_bytes < 20u || (size_bytes % 4u) != 0u) return false;
+    const uint32_t *words = (const uint32_t *)data;
+    uint64_t word_count_total = size_bytes / 4u;
+    if (words[0] != 0x07230203u) return false; /* SPIR-V magic */
+
+    for (uint64_t i = 5u; i < word_count_total; ) {
+        uint32_t wc = words[i] >> 16u;
+        uint32_t op = words[i] & 0xFFFFu;
+        if (wc == 0u || i + wc > word_count_total) return false;
+        if (op == 15u && wc >= 4u) { /* OpEntryPoint */
+            uint32_t exec = words[i + 1u];
+            const char *name = (const char *)&words[i + 3u];
+            size_t max_bytes = (size_t)(wc - 3u) * 4u;
+            size_t nlen = 0u;
+            while (nlen < max_bytes && name[nlen] != '\0') ++nlen;
+            if (nlen == max_bytes || nlen == 0u || nlen >= 64u) return false;
+            char *dst = NULL;
+            if (exec == 0u)      dst = vs_out; /* Vertex */
+            else if (exec == 4u) dst = fs_out; /* Fragment */
+            else if (exec == 5u) dst = cs_out; /* GLCompute */
+            if (dst && dst[0] == '\0') {
+                memcpy(dst, name, nlen + 1u);
+            }
+        }
+        i += wc;
+    }
+    return (vs_out[0] != '\0' || cs_out[0] != '\0');
+}
+
+static void retire_shader_modules(Ctx *c, VkShaderModule vs, VkShaderModule fs, VkShaderModule cs) {
+    VkShaderModule mods[3] = { vs, fs, cs };
+    for (uint32_t i = 0u; i < 3u; ++i) {
+        if (!mods[i]) continue;
+        bool dup = false;
+        for (uint32_t j = 0u; j < i; ++j) {
+            if (mods[j] == mods[i]) { dup = true; break; }
+        }
+        if (dup) continue;
+        RetireRecord rr;
+        memset(&rr, 0, sizeof(rr));
+        rr.kind            = RETIRE_SHADER;
+        rr.u.shader.module = mods[i];
+        push_retire(c, &rr);
+    }
+}
+
+static bool load_slang_module(VkDevice dev, const char *spv_path,
+                              VkShaderModule *out_mod,
+                              char vs_out[64], char fs_out[64], char cs_out[64]) {
+    *out_mod = VK_NULL_HANDLE;
+    void *spv = NULL;
+    uint64_t spv_bytes = 0u;
+    if (!mu_files_read_all(spv_path, &spv, &spv_bytes)) return false;
+    bool ok = scan_spirv_entries(spv, spv_bytes, vs_out, fs_out, cs_out);
+    if (ok) {
+        *out_mod = create_shader_module(dev, spv, spv_bytes);
+        ok = (*out_mod != VK_NULL_HANDLE);
+    }
+    MU_FREE(spv);
+    return ok;
+}
+
+Shader create_shader_slang(Ctx *c, const char *slang_path) {
+    MU_ASSERT(c && slang_path);
+    if (c->hot.frame_status != STATUS_OK || !slang_path[0]) return MU_VK_NO_SHADER;
+
+    char spv_path[512];
+    make_spv_cache_path(slang_path, spv_path, (uint32_t)sizeof(spv_path));
+
+    uint64_t slang_mtime = 0u, spv_mtime = 0u;
+    bool has_slang = file_mtime_ns(slang_path, &slang_mtime);
+    bool has_spv   = file_mtime_ns(spv_path, &spv_mtime);
+
+    if (has_slang && (!has_spv || spv_mtime < slang_mtime)) {
+        if (!compile_slang_to_spv(slang_path, spv_path)) {
+            set_error(c, STATUS_ERROR, "slangc compile failed");
+            return MU_VK_NO_SHADER;
+        }
+        has_spv = true;
+    }
+    if (!has_spv) {
+        set_error(c, STATUS_ERROR, "missing slang source and cached .spv");
+        return MU_VK_NO_SHADER;
+    }
+
+    VkShaderModule mod = VK_NULL_HANDLE;
+    ShaderRecord rec;
+    memset(&rec, 0, sizeof(rec));
+    if (!load_slang_module(c->device.device, spv_path, &mod,
+                           rec.vs_entry, rec.fs_entry, rec.cs_entry)) {
+        set_error(c, STATUS_ERROR, "failed to load compiled slang SPIR-V");
+        return MU_VK_NO_SHADER;
+    }
+
+    if (rec.vs_entry[0]) rec.vs = mod;
+    if (rec.fs_entry[0]) rec.fs = mod;
+    if (rec.cs_entry[0]) rec.cs = mod;
+    rec.slang_path     = dup_cstr(slang_path);
+    rec.spv_path       = dup_cstr(spv_path);
+    rec.slang_mtime_ns = slang_mtime;
+    rec.debug_name     = rec.slang_path;
+    if (!rec.slang_path || !rec.spv_path) {
+        MU_FREE(rec.slang_path);
+        MU_FREE(rec.spv_path);
+        vkDestroyShaderModule(c->device.device, mod, NULL);
+        set_error(c, STATUS_ERROR, "OOM storing shader paths");
+        return MU_VK_NO_SHADER;
+    }
+
+    Shader h = { mu_handle_pool_alloc(&c->registries.shaders, &rec) };
+    return h;
+}
+
 void destroy_shader(Ctx *c, Shader s) {
     if (!c || s.h == MU_HANDLE_INVALID) return;
     ShaderRecord *rec = (ShaderRecord *)mu_handle_pool_get(&c->registries.shaders, s.h);
     if (!rec) return;
 
-    VkShaderModule mods[3] = { rec->vs, rec->fs, rec->cs };
-    for (uint32_t i = 0; i < 3u; ++i) {
-        if (mods[i]) {
-            RetireRecord rr;
-            memset(&rr, 0, sizeof(rr));
-            rr.kind            = RETIRE_SHADER;
-            rr.u.shader.module = mods[i];
-            push_retire(c, &rr);
-        }
-    }
+    retire_shader_modules(c, rec->vs, rec->fs, rec->cs);
+    MU_FREE(rec->slang_path);
+    MU_FREE(rec->spv_path);
     mu_handle_pool_free(&c->registries.shaders, s.h);
 }
 
@@ -2542,13 +2890,13 @@ static VkPipeline build_graphics_pipeline(Ctx *c, const PipelineDesc *desc,
     stages[stage_count].sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     stages[stage_count].stage  = VK_SHADER_STAGE_VERTEX_BIT;
     stages[stage_count].module = srec->vs;
-    stages[stage_count].pName  = "main";
+    stages[stage_count].pName  = srec->vs_entry[0] ? srec->vs_entry : "main";
     ++stage_count;
     if (srec->fs) {
         stages[stage_count].sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
         stages[stage_count].stage  = VK_SHADER_STAGE_FRAGMENT_BIT;
         stages[stage_count].module = srec->fs;
-        stages[stage_count].pName  = "main";
+        stages[stage_count].pName  = srec->fs_entry[0] ? srec->fs_entry : "main";
         ++stage_count;
     }
 
@@ -2714,7 +3062,7 @@ Pipeline create_compute_pipeline(Ctx *c, Shader shader, const char *debug_name) 
     cp_ci.stage.sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     cp_ci.stage.stage  = VK_SHADER_STAGE_COMPUTE_BIT;
     cp_ci.stage.module = srec->cs;
-    cp_ci.stage.pName  = "main";
+    cp_ci.stage.pName  = srec->cs_entry[0] ? srec->cs_entry : "main";
     cp_ci.layout       = c->bindless.root_layout;
 
     VkPipeline vk_pipe = VK_NULL_HANDLE;
@@ -2749,7 +3097,7 @@ GpuStatus pipeline_reload(Ctx *c, Pipeline p, Shader new_shader) {
         cp_ci.stage.sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
         cp_ci.stage.stage  = VK_SHADER_STAGE_COMPUTE_BIT;
         cp_ci.stage.module = srec->cs;
-        cp_ci.stage.pName  = "main";
+        cp_ci.stage.pName  = srec->cs_entry[0] ? srec->cs_entry : "main";
         cp_ci.layout       = c->bindless.root_layout;
         if (vkCreateComputePipelines(c->device.device, c->device.pipeline_cache, 1u, &cp_ci, NULL, &new_vk) != VK_SUCCESS) {
             return STATUS_ERROR;
@@ -2844,6 +3192,9 @@ Cmd *frame_begin(Ctx *c, ImageView *out_view) {
     FrameState *f = &c->frames[slot];
 
     if (f->has_previous_submission) {
+#if MU_VK_PROFILE
+        double w0 = prof_now_ms();
+#endif
         VkSemaphoreWaitInfo wi = {
             VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, NULL, 0u, 1u,
             &c->device.timeline_semaphore, &f->timeline_value
@@ -2854,12 +3205,179 @@ Cmd *frame_begin(Ctx *c, ImageView *out_view) {
             set_error(c, STATUS_DEVICE_LOST, "vkWaitSemaphores device lost");
             return NULL;
         }
+#if MU_VK_PROFILE
+        if (c->prof) {
+            struct MuVkProf *pf = c->prof;
+            double w_ms = prof_now_ms() - w0;
+            pf->last_wait_ms = w_ms;
+            mu_stats_push(&pf->wait_stats, w_ms);
+
+            /* Non-blocking GPU timestamp readback for the completed slot. */
+            if (pf->timestamps_supported && pf->q_count[slot] > 0u) {
+                uint64_t res[MU_VK_PROF_MAX_GPU_SPANS * 2u * 2u];
+                VkResult qr = vkGetQueryPoolResults(
+                    c->device.device, pf->qpools[slot], 0u, pf->q_count[slot],
+                    sizeof(res), res, sizeof(uint64_t) * 2u,
+                    VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT);
+                if (qr == VK_SUCCESS) {
+                    pf->last_span_count = pf->span_count[slot];
+                    pf->last_gpu_valid = false;
+                    pf->last_gpu_frame_ms = 0.0;
+                    for (uint32_t s = 0; s < pf->span_count[slot]; ++s) {
+                        uint32_t qb = pf->span_qbegin[slot][s];
+                        uint32_t qe = pf->span_qend[slot][s];
+                        uint64_t t0 = res[qb * 2u], av0 = res[qb * 2u + 1u];
+                        uint64_t t1 = res[qe * 2u], av1 = res[qe * 2u + 1u];
+                        memcpy(pf->last_spans[s].name, pf->span_names[slot][s], MU_VK_PROF_SPAN_NAME_LEN);
+                        if (av0 && av1 && t1 >= t0) {
+                            double ms = (double)(t1 - t0) * (double)pf->timestamp_period_ns * 1e-6;
+                            pf->last_spans[s].dur_ms      = ms;
+                            pf->last_spans[s].start_ticks = t0;
+                            pf->last_spans[s].end_ticks   = t1;
+                            if (s == pf->frame_span_id[slot]) {
+                                pf->last_gpu_frame_ms = ms;
+                                pf->last_gpu_valid    = true;
+                            }
+                        } else {
+                            pf->last_spans[s].dur_ms      = 0.0;
+                            pf->last_spans[s].start_ticks = 0u;
+                            pf->last_spans[s].end_ticks   = 0u;
+                        }
+                    }
+                }
+            }
+        }
+#endif
         /* Reclaim rings once this frame slot completes. */
         c->rings.uniform_tail = f->uniform_tail;
         c->rings.vertex_tail  = f->vertex_tail;
         c->rings.staging_tail = f->staging_tail;
     }
     reap_completed(c);
+#ifndef NDEBUG
+    {
+        uint64_t now_ns = mu_time_now();
+        if (c->runtime.shader_hot_last_poll_ns == 0u) {
+            c->runtime.shader_hot_last_poll_ns = now_ns;
+        } else if (now_ns - c->runtime.shader_hot_last_poll_ns >= 200000000ull) {
+            c->runtime.shader_hot_last_poll_ns = now_ns;
+            uint32_t scount = mu_handle_pool_count(&c->registries.shaders);
+            uint32_t pcount = mu_handle_pool_count(&c->registries.pipelines);
+            for (uint32_t si = 0u; si < scount; ++si) {
+                Shader sh = { mu_handle_pool_dense_handle(&c->registries.shaders, si) };
+                ShaderRecord *srec = (ShaderRecord *)mu_handle_pool_get(&c->registries.shaders, sh.h);
+                if (!srec || !srec->slang_path || !srec->spv_path) continue;
+                uint64_t mtime = 0u;
+                if (!file_mtime_ns(srec->slang_path, &mtime) || mtime == srec->slang_mtime_ns) continue;
+                srec->slang_mtime_ns = mtime;
+
+                if (!compile_slang_to_spv(srec->slang_path, srec->spv_path)) continue;
+
+                ShaderRecord tmp_srec;
+                memset(&tmp_srec, 0, sizeof(tmp_srec));
+                VkShaderModule new_mod = VK_NULL_HANDLE;
+                if (!load_slang_module(c->device.device, srec->spv_path, &new_mod,
+                                       tmp_srec.vs_entry, tmp_srec.fs_entry, tmp_srec.cs_entry)) {
+                    fprintf(stderr, "[mu_vk] reload failed loading %s\n", srec->spv_path);
+                    continue;
+                }
+                if (tmp_srec.vs_entry[0]) tmp_srec.vs = new_mod;
+                if (tmp_srec.fs_entry[0]) tmp_srec.fs = new_mod;
+                if (tmp_srec.cs_entry[0]) tmp_srec.cs = new_mod;
+
+                typedef struct PendingPipe {
+                    PipelineRecord *prec;
+                    VkPipeline      new_vk;
+                    uint32_t        dflags;
+                } PendingPipe;
+                PendingPipe *pending = pcount ? (PendingPipe *)MU_MALLOC((size_t)pcount * sizeof(PendingPipe)) : NULL;
+                uint32_t match_count = 0u;
+                bool ok = (pcount == 0u || pending != NULL);
+
+                for (uint32_t pi = 0u; ok && pi < pcount; ++pi) {
+                    Pipeline ph = { mu_handle_pool_dense_handle(&c->registries.pipelines, pi) };
+                    PipelineRecord *prec = (PipelineRecord *)mu_handle_pool_get(&c->registries.pipelines, ph.h);
+                    if (!prec || prec->desc.shader.h != sh.h) continue;
+                    VkPipeline new_vk = VK_NULL_HANDLE;
+                    uint32_t dflags = prec->dyn_flags;
+                    if (prec->compute) {
+                        if (!tmp_srec.cs) { ok = false; break; }
+                        VkComputePipelineCreateInfo cp_ci;
+                        memset(&cp_ci, 0, sizeof(cp_ci));
+                        cp_ci.sType        = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+                        cp_ci.stage.sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+                        cp_ci.stage.stage  = VK_SHADER_STAGE_COMPUTE_BIT;
+                        cp_ci.stage.module = tmp_srec.cs;
+                        cp_ci.stage.pName  = tmp_srec.cs_entry[0] ? tmp_srec.cs_entry : "main";
+                        cp_ci.layout       = c->bindless.root_layout;
+                        if (vkCreateComputePipelines(c->device.device, c->device.pipeline_cache, 1u, &cp_ci, NULL, &new_vk) != VK_SUCCESS) {
+                            ok = false; break;
+                        }
+                    } else {
+                        if (!tmp_srec.vs) { ok = false; break; }
+                        new_vk = build_graphics_pipeline(c, &prec->desc, &tmp_srec, &dflags);
+                        if (!new_vk) { ok = false; break; }
+                    }
+                    pending[match_count].prec   = prec;
+                    pending[match_count].new_vk = new_vk;
+                    pending[match_count].dflags = dflags;
+                    ++match_count;
+                }
+
+                if (ok) {
+                    for (uint32_t k = 0u; k < match_count; ++k) {
+                        RetireRecord rr;
+                        memset(&rr, 0, sizeof(rr));
+                        rr.kind                = RETIRE_PIPELINE;
+                        rr.u.pipeline.pipeline = pending[k].prec->vk;
+                        push_retire(c, &rr);
+                        pending[k].prec->vk        = pending[k].new_vk;
+                        pending[k].prec->dyn_flags = pending[k].dflags;
+                    }
+                    retire_shader_modules(c, srec->vs, srec->fs, srec->cs);
+                    srec->vs = tmp_srec.vs;
+                    srec->fs = tmp_srec.fs;
+                    srec->cs = tmp_srec.cs;
+                    memcpy(srec->vs_entry, tmp_srec.vs_entry, sizeof(srec->vs_entry));
+                    memcpy(srec->fs_entry, tmp_srec.fs_entry, sizeof(srec->fs_entry));
+                    memcpy(srec->cs_entry, tmp_srec.cs_entry, sizeof(srec->cs_entry));
+                    fprintf(stderr, "[mu_vk] reloaded %s (%u pipeline(s))\n", srec->slang_path, match_count);
+                } else {
+                    for (uint32_t k = 0u; k < match_count; ++k) {
+                        vkDestroyPipeline(c->device.device, pending[k].new_vk, NULL);
+                    }
+                    vkDestroyShaderModule(c->device.device, new_mod, NULL);
+                    fprintf(stderr, "[mu_vk] reload pipeline rebuild failed for %s\n", srec->slang_path);
+                }
+                MU_FREE(pending);
+            }
+        }
+    }
+#endif
+#if MU_VK_PROFILE
+    if (c->prof) {
+        struct MuVkProf *pf = c->prof;
+        pf->frame_start_ms = prof_now_ms();
+        pf->last_cnt = pf->cur_cnt;
+        pf->last_cnt.deferred_reaped  = pf->last_reaped;
+        pf->last_cnt.deferred_pending = c->deletes.queue.count;
+        pf->last_reaped = 0u;
+        memset(&pf->cur_cnt, 0, sizeof(pf->cur_cnt));
+
+        uint64_t u_used = (c->rings.uniform_head >= c->rings.uniform_tail)
+                          ? (c->rings.uniform_head - c->rings.uniform_tail) : 0u;
+        uint64_t v_used = (c->rings.vertex_head >= c->rings.vertex_tail)
+                          ? (c->rings.vertex_head - c->rings.vertex_tail) : 0u;
+        uint64_t s_used = (c->rings.staging_head >= c->rings.staging_tail)
+                          ? (c->rings.staging_head - c->rings.staging_tail) : 0u;
+        pf->ubo_last     = u_used;
+        pf->vbo_last     = v_used;
+        pf->staging_last = s_used;
+        if (u_used > pf->ubo_peak)     pf->ubo_peak     = u_used;
+        if (v_used > pf->vbo_peak)     pf->vbo_peak     = v_used;
+        if (s_used > pf->staging_peak) pf->staging_peak = s_used;
+    }
+#endif
 
     f->acquired_image = UINT32_MAX;
     if (out_view && c->swapchain.cold.swapchain) {
@@ -2926,6 +3444,18 @@ Cmd *frame_begin(Ctx *c, ImageView *out_view) {
                             c->bindless.root_layout, MU_VK_SET_BINDLESS, 1u, &c->bindless.set, 0u, NULL);
     vkCmdBindDescriptorSets(f->cmdbuf, VK_PIPELINE_BIND_POINT_COMPUTE,
                             c->bindless.root_layout, MU_VK_SET_BINDLESS, 1u, &c->bindless.set, 0u, NULL);
+#if MU_VK_PROFILE
+    if (c->prof) {
+        c->prof->q_count[slot]       = 0u;
+        c->prof->span_count[slot]    = 0u;
+        c->prof->frame_span_id[slot] = UINT32_MAX;
+        if (c->prof->timestamps_supported) {
+            vkCmdResetQueryPool(f->cmdbuf, c->prof->qpools[slot], 0u, MU_VK_PROF_MAX_GPU_SPANS * 2u);
+            c->prof->frame_span_id[slot] = prof_gpu_begin(&f->cmd, "frame");
+        }
+        c->prof->cur_cnt.set_binds += 2u;
+    }
+#endif
     return &f->cmd;
 }
 
@@ -2933,6 +3463,12 @@ GpuStatus frame_end(Ctx *c) {
     MU_ASSERT(c && c->hot.frame_active);
     FrameState *f = &c->frames[c->hot.frame_slot];
 
+#if MU_VK_PROFILE
+    if (c->prof && c->prof->timestamps_supported) {
+        prof_gpu_end(&f->cmd, c->prof->frame_span_id[c->hot.frame_slot]);
+    }
+    double sub0 = c->prof ? prof_now_ms() : 0.0;
+#endif
     if (f->cmd.has_uploads) vkEndCommandBuffer(f->prologue_cmdbuf);
     vkEndCommandBuffer(f->cmdbuf);
 
@@ -3017,6 +3553,17 @@ GpuStatus frame_end(Ctx *c) {
     }
 
     reap_completed(c);
+#if MU_VK_PROFILE
+    if (c->prof) {
+        double now = prof_now_ms();
+        double s_ms = now - sub0;
+        double f_ms = now - c->prof->frame_start_ms;
+        c->prof->last_submit_ms = s_ms;
+        c->prof->last_frame_ms  = f_ms;
+        mu_stats_push(&c->prof->submit_stats, s_ms);
+        mu_stats_push(&c->prof->frame_stats,  f_ms);
+    }
+#endif
     c->hot.frame_active = false;
     c->hot.active_cmd   = NULL;
     ++c->hot.frame_number;
@@ -3119,6 +3666,9 @@ void cmd_barrier(Cmd *c, const BarrierDesc *desc) {
     dep.imageMemoryBarrierCount  = ic;
     dep.pImageMemoryBarriers     = ic ? img_b : NULL;
     vkCmdPipelineBarrier2(c->vk, &dep);
+#if MU_VK_PROFILE
+    if (c->ctx->prof) ++c->ctx->prof->cur_cnt.barriers;
+#endif
 }
 
 static void apply_core_dynamic_state(Cmd *c, const DrawState *s) {
@@ -3203,6 +3753,9 @@ static struct {
 
 void pass_begin(Cmd *c, const PassDesc *desc) {
     MU_ASSERT(c && c->ctx && desc && !c->pass_active);
+#if MU_VK_PROFILE
+    if (c->ctx->prof) ++c->ctx->prof->cur_cnt.pass_begins;
+#endif
     VkRenderingAttachmentInfo color_atts[MU_VK_MAX_COLOR_ATTACHMENTS];
     uint32_t w = desc->render_extent[0];
     uint32_t h = desc->render_extent[1];
@@ -3366,6 +3919,9 @@ void cmd_bind_frame_uniform(Cmd *c, Slice ubo) {
                             MU_VK_SET_FRAME_UBO, 1u, &c->ctx->bindless.ubo_set, 1u, &dyn_off);
     vkCmdBindDescriptorSets(c->vk, VK_PIPELINE_BIND_POINT_COMPUTE, c->ctx->bindless.root_layout,
                             MU_VK_SET_FRAME_UBO, 1u, &c->ctx->bindless.ubo_set, 1u, &dyn_off);
+#if MU_VK_PROFILE
+    if (c->ctx->prof) c->ctx->prof->cur_cnt.set_binds += 2u;
+#endif
 }
 
 void cmd_copy_buffer(Cmd *c, Buffer src, uint64_t src_offset_bytes,
@@ -3517,3 +4073,227 @@ GpuStatus query_pool_read(Ctx *c, QueryPool q, uint32_t first, uint32_t count,
     if (vr == VK_NOT_READY) return STATUS_NOT_READY;
     return STATUS_ERROR;
 }
+
+/* ----------------------------------------------------------------------- */
+/* Optional profiler & memory budget tracker (MU_VK_PROFILE)               */
+/* ----------------------------------------------------------------------- */
+
+#if MU_VK_PROFILE
+
+void mu_vk_prof__cnt_pipe(Ctx *c, bool skipped) {
+    if (!c || !c->prof) return;
+    if (skipped) ++c->prof->cur_cnt.pipe_skips;
+    else         ++c->prof->cur_cnt.pipe_binds;
+}
+
+void mu_vk_prof__cnt_push(Ctx *c, uint32_t bytes) {
+    if (c && c->prof) c->prof->cur_cnt.push_bytes += bytes;
+}
+
+void mu_vk_prof__cnt_draw(Ctx *c, uint32_t verts, uint32_t inst, bool indexed) {
+    if (!c || !c->prof) return;
+    ++c->prof->cur_cnt.draws;
+    if (indexed) ++c->prof->cur_cnt.indexed_draws;
+    c->prof->cur_cnt.tris += (verts / 3u) * (inst ? inst : 1u);
+}
+
+void mu_vk_prof__cnt_indirect(Ctx *c, uint32_t draw_count) {
+    if (!c || !c->prof) return;
+    ++c->prof->cur_cnt.draws;
+    c->prof->cur_cnt.indirect_draws += draw_count;
+}
+
+void mu_vk_prof__cnt_dispatch(Ctx *c) {
+    if (c && c->prof) ++c->prof->cur_cnt.dispatches;
+}
+
+uint32_t prof_gpu_begin(Cmd *cmd, const char *name) {
+    if (!cmd || !cmd->ctx || !cmd->ctx->prof || !cmd->ctx->hot.frame_active) return UINT32_MAX;
+    struct MuVkProf *pf = cmd->ctx->prof;
+    if (!pf->timestamps_supported) return UINT32_MAX;
+    uint32_t slot = cmd->ctx->hot.frame_slot;
+    if (pf->span_count[slot] >= MU_VK_PROF_MAX_GPU_SPANS ||
+        pf->q_count[slot] + 2u > MU_VK_PROF_MAX_GPU_SPANS * 2u) {
+        return UINT32_MAX;
+    }
+    uint32_t sid = pf->span_count[slot]++;
+    uint32_t qb  = pf->q_count[slot]++;
+    uint32_t qe  = pf->q_count[slot]++;
+    pf->span_qbegin[slot][sid] = qb;
+    pf->span_qend[slot][sid]   = qe;
+    const char *src = name ? name : "span";
+    size_t len = strlen(src);
+    if (len >= MU_VK_PROF_SPAN_NAME_LEN) len = MU_VK_PROF_SPAN_NAME_LEN - 1u;
+    memcpy(pf->span_names[slot][sid], src, len);
+    pf->span_names[slot][sid][len] = '\0';
+    vkCmdWriteTimestamp2(cmd->vk, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, pf->qpools[slot], qb);
+    return sid;
+}
+
+void prof_gpu_end(Cmd *cmd, uint32_t span_id) {
+    if (!cmd || !cmd->ctx || !cmd->ctx->prof || span_id == UINT32_MAX) return;
+    struct MuVkProf *pf = cmd->ctx->prof;
+    uint32_t slot = cmd->ctx->hot.frame_slot;
+    if (!pf->timestamps_supported || span_id >= pf->span_count[slot]) return;
+    vkCmdWriteTimestamp2(cmd->vk, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT,
+                         pf->qpools[slot], pf->span_qend[slot][span_id]);
+}
+
+static TimingPct fill_timing_pct(const mu_stats *s, double last_ms) {
+    TimingPct t;
+    memset(&t, 0, sizeof(t));
+    t.last_ms = last_ms;
+    if (mu_stats_count(s) > 0u) {
+        t.mean_ms = mu_stats_mean(s);
+        t.min_ms  = mu_stats_min(s);
+        t.max_ms  = mu_stats_max(s);
+        t.p50_ms  = mu_stats_percentile(s, 0.50);
+        t.p90_ms  = mu_stats_percentile(s, 0.90);
+        t.p99_ms  = mu_stats_percentile(s, 0.99);
+    }
+    return t;
+}
+
+void prof_snapshot(const Ctx *c, ProfSnapshot *out) {
+    if (!out) return;
+    memset(out, 0, sizeof(*out));
+    if (!c || !c->prof) return;
+    const struct MuVkProf *pf = c->prof;
+
+    out->frame      = c->hot.frame_number;
+    out->cpu_frame  = fill_timing_pct(&pf->frame_stats,  pf->last_frame_ms);
+    out->cpu_wait   = fill_timing_pct(&pf->wait_stats,   pf->last_wait_ms);
+    out->cpu_submit = fill_timing_pct(&pf->submit_stats, pf->last_submit_ms);
+
+    out->gpu_frame_ms         = pf->last_gpu_frame_ms;
+    out->gpu_timestamps_valid = pf->last_gpu_valid;
+    out->gpu_span_count       = pf->last_span_count;
+    memcpy(out->gpu_spans, pf->last_spans, pf->last_span_count * sizeof(GpuSpan));
+
+    out->counters     = pf->last_cnt;
+    out->ubo_ring     = (RingStats){ pf->ubo_last,     pf->ubo_peak,     c->rings.uniform_size };
+    out->vbo_ring     = (RingStats){ pf->vbo_last,     pf->vbo_peak,     c->rings.vertex_size };
+    out->staging_ring = (RingStats){ pf->staging_last, pf->staging_peak, c->rings.staging_size };
+
+    uint64_t total = 0u;
+    for (uint32_t i = 0; i < MEM_CAT_COUNT; ++i) {
+        out->mem.cat_bytes[i] = pf->mem_bytes[i];
+        total += pf->mem_bytes[i];
+    }
+    out->mem.total_live_bytes = total;
+    out->mem.cap_bytes        = pf->mem_cap_bytes;
+    out->mem.has_ext_budget   = pf->has_ext_budget;
+    out->mem.warn_pct         = pf->warn_pct;
+    out->mem.crit_pct         = pf->crit_pct;
+
+    if (c->device.vma) {
+        mu_vk_vma_get_device_local_budget(c->device.vma, c->device.physical,
+                                          &out->mem.heap_usage_bytes, &out->mem.heap_budget_bytes);
+    }
+
+    uint64_t ref_budget = out->mem.cap_bytes ? out->mem.cap_bytes : out->mem.heap_budget_bytes;
+    if (ref_budget > 0u) {
+        uint64_t pct = (out->mem.total_live_bytes * 100u) / ref_budget;
+        if (pct >= pf->crit_pct)      out->mem.pressure = MEM_CRIT;
+        else if (pct >= pf->warn_pct) out->mem.pressure = MEM_WARN;
+        else                          out->mem.pressure = MEM_OK;
+    }
+
+    mu_alloc_stats_snapshot cs = mu_alloc_stats_get(&pf->cpu_alloc);
+    out->mem.cpu_current_bytes = cs.current_bytes;
+    out->mem.cpu_peak_bytes    = cs.peak_bytes;
+    out->mem.cpu_alloc_count   = cs.current_allocations;
+}
+
+void prof_reset_stats(Ctx *c) {
+    if (!c || !c->prof) return;
+    mu_stats_reset(&c->prof->frame_stats);
+    mu_stats_reset(&c->prof->wait_stats);
+    mu_stats_reset(&c->prof->submit_stats);
+    c->prof->ubo_peak = c->prof->vbo_peak = c->prof->staging_peak = 0u;
+    mu_alloc_stats_reset_peak(&c->prof->cpu_alloc);
+}
+
+bool prof_log_summary(Ctx *c, double interval_sec) {
+    if (!c || !c->prof) return false;
+    double now = prof_now_ms();
+    if (interval_sec > 0.0 && (now - c->prof->last_log_ms) < interval_sec * 1000.0) {
+        return false;
+    }
+    c->prof->last_log_ms = now;
+
+    ProfSnapshot s;
+    prof_snapshot(c, &s);
+    const char *pstr = (s.mem.pressure == MEM_CRIT) ? "CRIT" :
+                       (s.mem.pressure == MEM_WARN) ? "WARN" : "OK";
+    double mb = 1024.0 * 1024.0;
+    uint64_t cap = s.mem.cap_bytes ? s.mem.cap_bytes : s.mem.heap_budget_bytes;
+    printf("[prof] f=%llu | cpu p50=%.2f p99=%.2fms (wait=%.2f sub=%.2f) | gpu=%.2fms | "
+           "draws=%u skip=%u tris=%u | mem=%.1f/%.0fMB (buf=%.1f tex=%.1f rt=%.1f ring=%.1f) [%s]\n",
+           (unsigned long long)s.frame,
+           s.cpu_frame.p50_ms, s.cpu_frame.p99_ms,
+           s.cpu_wait.last_ms, s.cpu_submit.last_ms,
+           s.gpu_frame_ms,
+           s.counters.draws, s.counters.pipe_skips, s.counters.tris,
+           (double)s.mem.total_live_bytes / mb,
+           (double)cap / mb,
+           (double)s.mem.cat_bytes[MEM_CAT_BUFFERS] / mb,
+           (double)s.mem.cat_bytes[MEM_CAT_TEXTURES] / mb,
+           (double)s.mem.cat_bytes[MEM_CAT_RENDER_TARGETS] / mb,
+           (double)s.mem.cat_bytes[MEM_CAT_RINGS] / mb,
+           pstr);
+    return true;
+}
+
+bool prof_export_chrome_trace(const Ctx *c, const char *path) {
+    if (!c || !c->prof || !path) return false;
+    FILE *fp = fopen(path, "wb");
+    if (!fp) return false;
+    fprintf(fp, "{\"traceEvents\":[\n");
+    bool first = true;
+
+    const struct MuVkProf *pf = c->prof;
+    double gpu_cursor_us = 0.0;
+    for (uint32_t i = 0; i < pf->last_span_count; ++i) {
+        const GpuSpan *sp = &pf->last_spans[i];
+        double dur_us = sp->dur_ms * 1000.0;
+        double ts_us = (sp->start_ticks > 0u)
+                       ? (double)sp->start_ticks * (double)pf->timestamp_period_ns * 0.001
+                       : gpu_cursor_us;
+        if (!first) fprintf(fp, ",\n");
+        first = false;
+        fprintf(fp, "{\"name\":\"%s\",\"cat\":\"gpu\",\"ph\":\"X\",\"ts\":%.3f,\"dur\":%.3f,\"pid\":1,\"tid\":0}",
+                sp->name, ts_us, dur_us);
+        gpu_cursor_us += dur_us;
+    }
+
+    uint32_t cn = mu_profile_trace_count();
+    for (uint32_t i = 0; i < cn; ++i) {
+        MuProfileTraceEvent ev;
+        if (!mu_profile_trace_get(i, &ev)) continue;
+        if (!first) fprintf(fp, ",\n");
+        first = false;
+        fprintf(fp, "{\"name\":\"%s\",\"cat\":\"cpu\",\"ph\":\"X\",\"ts\":%.3f,\"dur\":%.3f,\"pid\":1,\"tid\":%u}",
+                ev.name, (double)ev.start_ns * 0.001, (double)ev.dur_ns * 0.001, ev.tid ? ev.tid : 1u);
+    }
+    fprintf(fp, "\n]}\n");
+    fclose(fp);
+    return true;
+}
+
+void *prof_cpu_alloc(Ctx *c, size_t bytes) {
+    if (!c || !c->prof) return MU_MALLOC(bytes);
+    return mu_alloc_stats_alloc(&c->prof->cpu_alloc, bytes);
+}
+
+void *prof_cpu_realloc(Ctx *c, void *ptr, size_t bytes) {
+    if (!c || !c->prof) return MU_REALLOC(ptr, bytes);
+    return mu_alloc_stats_realloc(&c->prof->cpu_alloc, ptr, bytes);
+}
+
+void prof_cpu_free(Ctx *c, void *ptr) {
+    if (!c || !c->prof) { MU_FREE(ptr); return; }
+    mu_alloc_stats_free(&c->prof->cpu_alloc, ptr);
+}
+
+#endif /* MU_VK_PROFILE */

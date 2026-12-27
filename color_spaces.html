@@ -1,0 +1,952 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Color Space Explorer</title>
+<style>
+  :root {
+    --bg: #0d1015;
+    --panel: #161a22;
+    --panel2: #1d222c;
+    --line: #2a313d;
+    --text: #e8ecf3;
+    --muted: #93a0b4;
+    --accent: #7cc4ff;
+    --warn: #ffb86b;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: dark; }
+  body {
+    margin: 0;
+    background: radial-gradient(1200px 600px at 72% -12%, #172334 0%, var(--bg) 58%) fixed;
+    color: var(--text);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header, main, footer { width: min(1180px, calc(100% - 32px)); margin-inline: auto; }
+  header { padding: 28px 0 18px; }
+  h1 { font-size: clamp(22px, 3vw, 32px); margin: 0 0 4px; letter-spacing: -0.02em; }
+  header p { margin: 0; color: var(--muted); max-width: 70ch; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); margin: 0 0 10px; font-weight: 650; }
+  h2.spaced { margin-top: 18px; }
+  code, kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.92em;
+  }
+  kbd {
+    display: inline-block;
+    padding: 0 5px;
+    border: 1px solid var(--line);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    background: var(--panel2);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  main {
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(310px, 0.92fr);
+    grid-template-areas: "slice controls" "ref grad";
+    gap: 16px;
+    align-items: start;
+    padding-bottom: 20px;
+  }
+  .card {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.028), transparent 42%), var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 16px;
+    min-width: 0;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+  }
+  .slice-card { grid-area: slice; }
+  .controls { grid-area: controls; }
+  .ref-card { grid-area: ref; }
+  .grad-card { grid-area: grad; }
+  .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .card-head h2 { margin-bottom: 2px; }
+  .sub { margin: 0; color: var(--muted); font-size: 12.5px; }
+  .canvas-wrap { position: relative; }
+  #sliceCanvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: #000;
+    cursor: crosshair;
+    touch-action: none;
+  }
+  .hover-bar {
+    margin-top: 10px;
+    min-height: 38px;
+    display: flex;
+    align-items: center;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: rgba(0, 0, 0, 0.22);
+    color: var(--muted);
+    font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  .hover-bar .dot {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 5px;
+    margin-right: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+  }
+  .hover-bar .warn { color: var(--warn); }
+
+  .space-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  button { font: inherit; color: var(--text); }
+  .space-btn {
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 9px 10px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .space-btn:hover { border-color: #3f4c61; }
+  .space-btn.active { background: #1d3a56; border-color: var(--accent); color: #fff; }
+  .space-btn .key {
+    float: right;
+    color: var(--muted);
+    font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-weight: 500;
+    margin-top: 1px;
+  }
+  .space-btn.active .key { color: var(--accent); }
+
+  .plane-list { display: grid; gap: 6px; }
+  .plane-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 8px 10px;
+    text-align: left;
+    cursor: pointer;
+    color: var(--muted);
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+  }
+  .plane-btn:hover { border-color: #3f4c61; color: var(--text); }
+  .plane-btn.active { background: var(--panel2); border-color: var(--accent); color: var(--text); }
+  .plane-btn .axes { font-weight: 600; }
+  .plane-btn .slice-axis {
+    font: 11.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .plane-btn.active .slice-axis { color: var(--accent); }
+  .slice-value-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 14px 0 6px; }
+  .slice-value-row label {
+    font: 600 14px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2px; }
+  .ghost {
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 5px 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .ghost:hover { border-color: #4a586e; }
+  .hint { margin: 12px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.65; }
+
+  .color-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  input[type="color"] {
+    inline-size: 36px;
+    block-size: 28px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: transparent;
+    cursor: pointer;
+  }
+  input[type="color"]::-webkit-color-swatch-wrapper { padding: 2px; }
+  input[type="color"]::-webkit-color-swatch { border: none; border-radius: 5px; }
+
+  .ref-top { display: flex; align-items: stretch; gap: 12px; margin-bottom: 12px; }
+  .swatch {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 76px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    display: flex;
+    align-items: flex-end;
+    padding: 9px 11px;
+    font: 700 15px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    letter-spacing: 0.02em;
+    transition: background-color 0.06s linear;
+  }
+  .ref-side {
+    flex: 0 0 128px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 7px;
+  }
+  .tag {
+    display: inline-block;
+    align-self: flex-start;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--panel2);
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+  .tag.warn { color: var(--warn); border-color: rgba(255, 184, 107, 0.45); background: rgba(255, 184, 107, 0.08); }
+  .readouts { display: grid; gap: 0; margin: 0; }
+  .ro {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 10px;
+    align-items: baseline;
+    padding: 7px 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .ro:first-child { border-top: none; }
+  .ro dt { color: var(--muted); font-size: 12.5px; }
+  .ro dd {
+    margin: 0;
+    font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .grad-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin-bottom: 14px; }
+  .grad-controls label { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+  .grad-rows { display: grid; gap: 7px; }
+  .grad-row { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 10px; }
+  .grad-name { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+  .grad-row canvas { display: block; width: 100%; height: 24px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.1); background: #000; }
+
+  footer { padding: 2px 0 34px; color: var(--muted); font-size: 12.5px; }
+  footer p { margin: 0; max-width: 95ch; }
+
+  @media (max-width: 900px) {
+    main {
+      grid-template-columns: 1fr;
+      grid-template-areas: "slice" "controls" "ref" "grad";
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Color Space Explorer</h1>
+  <p>Slice through RGB, HSV, HSL, OKLab, OKLCH, CIELAB and CIELCH to see how each space arranges the same colors. Hover the map for values, click to pin a reference color, and compare interpolation paths below.</p>
+</header>
+
+<main>
+  <section class="card slice-card">
+    <div class="card-head">
+      <div>
+        <h2 id="sliceTitle">sRGB</h2>
+        <p class="sub" id="planeBadge">x: R · y: G · slice: B</p>
+      </div>
+      <span class="tag">2D slice</span>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="sliceCanvas" width="480" height="480" aria-label="Color space slice map"></canvas>
+    </div>
+    <div class="hover-bar" id="hoverBar" aria-live="polite">Hover the map to inspect colors · click to pin</div>
+  </section>
+
+  <section class="card controls">
+    <h2>Color space</h2>
+    <div class="space-grid" id="spaceButtons"></div>
+
+    <h2 class="spaced">Slice plane</h2>
+    <div class="plane-list" id="planeButtons"></div>
+
+    <div class="slice-value-row">
+      <label for="sliceSlider" id="sliceLabel">B = 0.500</label>
+      <button class="ghost" id="resetBtn" type="button">Reset</button>
+    </div>
+    <input id="sliceSlider" type="range" min="0" max="1" step="0.001" value="0.5">
+
+    <p class="hint">Full color = inside the sRGB gamut. Muted hatching = outside sRGB (clipped for display).<br>
+      Keys: <kbd>1</kbd>–<kbd>8</kbd> space · <kbd>↑</kbd>/<kbd>↓</kbd> plane · <kbd>←</kbd>/<kbd>→</kbd> slice · <kbd>R</kbd> reset</p>
+  </section>
+
+  <section class="card ref-card">
+    <div class="card-head">
+      <div>
+        <h2>Reference color</h2>
+        <p class="sub" id="refSource">Pinned color</p>
+      </div>
+      <label class="color-pick" title="Pick the pinned reference color">
+        <input type="color" id="pinPicker" value="#e8833a" aria-label="Pinned reference color">
+        Edit pin
+      </label>
+    </div>
+    <div class="ref-top">
+      <div class="swatch" id="refSwatch">#E8833A</div>
+      <div class="ref-side">
+        <span class="tag" id="refGamut">sRGB</span>
+      </div>
+    </div>
+    <dl class="readouts" id="readouts"></dl>
+  </section>
+
+  <section class="card grad-card">
+    <div class="card-head">
+      <div>
+        <h2>Interpolation comparison</h2>
+        <p class="sub">Same two endpoints, interpolated in each space. Watch the midpoint and the hue path.</p>
+      </div>
+    </div>
+    <div class="grad-controls">
+      <label>Start <input type="color" id="gradA" value="#2a5cff" aria-label="Gradient start color"></label>
+      <button class="ghost" id="swapGrad" type="button" title="Swap gradient endpoints">⇄ Swap</button>
+      <label>End <input type="color" id="gradB" value="#f5c400" aria-label="Gradient end color"></label>
+    </div>
+    <div class="grad-rows" id="gradRows"></div>
+  </section>
+</main>
+
+<footer>
+  <p>std sRGB transfer, D65 XYZ, Björn Ottosson's OKLab matrices, CIE 1976 L*a*b*. Out-of-gamut colors are clipped for display and hatched. Native companion: <code>color_spaces.c</code> + <code>shaders/color_spaces.*</code>; run <code>make run-color-spaces</code>.</p>
+</footer>
+
+<script>
+'use strict';
+
+// <color-math>
+const GAMUT_EPS = 5e-4;
+
+const clamp01 = v => Math.min(1, Math.max(0, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const sgn = (v, d) => (v >= 0 ? '+' : '') + v.toFixed(d);
+
+/* ---------- sRGB transfer ---------- */
+function srgbToLinear(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+function linearToSrgb(c) { return c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; }
+const srgbToLinear3 = rgb => rgb.map(srgbToLinear);
+const linearToSrgb3 = rgb => rgb.map(linearToSrgb);
+
+/* ---------- HSV / HSL (h in 0..1, s/v/l in 0..1) ---------- */
+function hueFromRgb(r, g, b, max, d) {
+  let h;
+  if (max === r) h = ((g - b) / d) % 6;
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  return (((h / 6) % 1) + 1) % 1;
+}
+function hsvToRgb([h, s, v]) {
+  h = ((h % 1) + 1) % 1;
+  const c = v * s, hp = h * 6, x = c * (1 - Math.abs((hp % 2) - 1)), m = v - c;
+  let r = 0, g = 0, b = 0;
+  if (hp < 1) { r = c; g = x; }
+  else if (hp < 2) { r = x; g = c; }
+  else if (hp < 3) { g = c; b = x; }
+  else if (hp < 4) { g = x; b = c; }
+  else if (hp < 5) { r = x; b = c; }
+  else { r = c; b = x; }
+  return [r + m, g + m, b + m];
+}
+function rgbToHsv([r, g, b]) {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  return [d > 1e-9 ? hueFromRgb(r, g, b, max, d) : 0, max > 1e-9 ? d / max : 0, max];
+}
+function hslToRgb([h, s, l]) {
+  h = ((h % 1) + 1) % 1;
+  const c = (1 - Math.abs(2 * l - 1)) * s, hp = h * 6, x = c * (1 - Math.abs((hp % 2) - 1)), m = l - c / 2;
+  let r = 0, g = 0, b = 0;
+  if (hp < 1) { r = c; g = x; }
+  else if (hp < 2) { r = x; g = c; }
+  else if (hp < 3) { g = c; b = x; }
+  else if (hp < 4) { g = x; b = c; }
+  else if (hp < 5) { r = x; b = c; }
+  else { r = c; b = x; }
+  return [r + m, g + m, b + m];
+}
+function rgbToHsl([r, g, b]) {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, l = (max + min) / 2;
+  if (d <= 1e-9) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  return [hueFromRgb(r, g, b, max, d), s, l];
+}
+
+/* ---------- OKLab / OKLCH ---------- */
+function linearToOklab([r, g, b]) {
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+  ];
+}
+function oklabToLinear([L, a, b]) {
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+  const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+  const l = l_ * l_ * l_, m = m_ * m_ * m_, s = s_ * s_ * s_;
+  return [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s,
+  ];
+}
+function oklabToOklch([L, a, b]) {
+  let H = Math.atan2(b, a) * 180 / Math.PI;
+  if (H < 0) H += 360;
+  return [L, Math.hypot(a, b), H];
+}
+function oklchToOklab([L, C, H]) {
+  const r = H * Math.PI / 180;
+  return [L, C * Math.cos(r), C * Math.sin(r)];
+}
+const oklchToLinear = lch => oklabToLinear(oklchToOklab(lch));
+
+/* ---------- XYZ (D65) / CIELAB / CIELCH ---------- */
+const D65 = [0.95047, 1.0, 1.08883];
+const LAB_EPS = 216 / 24389;
+const LAB_KAPPA = 24389 / 27;
+const labF = t => (t > LAB_EPS ? Math.cbrt(t) : (LAB_KAPPA * t + 16) / 116);
+const labFInv = t => (t > 6 / 29 ? t * t * t : 3 * (6 / 29) ** 2 * (t - 4 / 29));
+
+function linearToXyz([r, g, b]) {
+  return [
+    0.4124564 * r + 0.3575761 * g + 0.1804375 * b,
+    0.2126729 * r + 0.7151522 * g + 0.0721750 * b,
+    0.0193339 * r + 0.1191920 * g + 0.9503041 * b,
+  ];
+}
+function xyzToLinear([x, y, z]) {
+  return [
+    3.2404542 * x - 1.5371385 * y - 0.4985314 * z,
+    -0.9692660 * x + 1.8760108 * y + 0.0415560 * z,
+    0.0556434 * x - 0.2040259 * y + 1.0572252 * z,
+  ];
+}
+function linearToLab(lin) {
+  const [x, y, z] = linearToXyz(lin);
+  const fx = labF(x / D65[0]), fy = labF(y / D65[1]), fz = labF(z / D65[2]);
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+function labToLinear([L, a, b]) {
+  const fy = (L + 16) / 116, fx = fy + a / 500, fz = fy - b / 200;
+  return xyzToLinear([D65[0] * labFInv(fx), D65[1] * labFInv(fy), D65[2] * labFInv(fz)]);
+}
+function labToLch([L, a, b]) {
+  let H = Math.atan2(b, a) * 180 / Math.PI;
+  if (H < 0) H += 360;
+  return [L, Math.hypot(a, b), H];
+}
+function lchToLab([L, C, H]) {
+  const r = H * Math.PI / 180;
+  return [L, C * Math.cos(r), C * Math.sin(r)];
+}
+const lchToLinear = lch => labToLinear(lchToLab(lch));
+
+function lerpHue(a, b, t) {
+  const d = ((b - a + 540) % 360) - 180;
+  return a + d * t;
+}
+
+/* ---------- Space descriptors: axes are normalized 0..1 ---------- */
+const axisNum = (name, d = 3) => ({ name, format: t => t.toFixed(d) });
+const axisHue = (name = 'H') => ({ name, format: t => (t * 360).toFixed(0) + '°' });
+const axisPct = name => ({ name, format: t => (t * 100).toFixed(0) + '%' });
+const axisScaled = (name, max, d, signed = false) => ({
+  name,
+  format: t => { const v = t * max; return signed ? sgn(v, d) : v.toFixed(d); },
+});
+const axisSigned = (name, lo, hi, d) => ({
+  name,
+  format: t => sgn(lerp(lo, hi, t), d),
+});
+
+const SPACES = [
+  {
+    id: 'srgb', name: 'sRGB',
+    axes: [axisNum('R'), axisNum('G'), axisNum('B')],
+    planes: [[0, 1, 2, 0.5], [0, 2, 1, 0.5], [1, 2, 0, 0.5]],
+    toLinear: t => t.map(srgbToLinear),
+  },
+  {
+    id: 'lin', name: 'Linear sRGB',
+    axes: [axisNum('R'), axisNum('G'), axisNum('B')],
+    planes: [[0, 1, 2, 0.5], [0, 2, 1, 0.5], [1, 2, 0, 0.5]],
+    toLinear: t => [t[0], t[1], t[2]],
+  },
+  {
+    id: 'hsv', name: 'HSV',
+    axes: [axisHue('H'), axisPct('S'), axisPct('V')],
+    planes: [[0, 1, 2, 0.85], [0, 2, 1, 1.0], [1, 2, 0, 0.0]],
+    toLinear: t => srgbToLinear3(hsvToRgb(t)),
+  },
+  {
+    id: 'hsl', name: 'HSL',
+    axes: [axisHue('H'), axisPct('S'), axisPct('L')],
+    planes: [[0, 1, 2, 0.5], [0, 2, 1, 1.0], [1, 2, 0, 0.0]],
+    toLinear: t => srgbToLinear3(hslToRgb(t)),
+  },
+  {
+    id: 'oklab', name: 'OKLab',
+    axes: [axisNum('L'), axisSigned('a', -0.4, 0.4, 3), axisSigned('b', -0.4, 0.4, 3)],
+    planes: [[1, 2, 0, 0.7], [1, 0, 2, 0.5], [2, 0, 1, 0.5]],
+    toLinear: t => oklabToLinear([t[0], lerp(-0.4, 0.4, t[1]), lerp(-0.4, 0.4, t[2])]),
+  },
+  {
+    id: 'oklch', name: 'OKLCH',
+    axes: [axisNum('L'), axisScaled('C', 0.4, 3), axisHue('H')],
+    planes: [[2, 1, 0, 0.7], [2, 0, 1, 0.375], [1, 0, 2, 0.0]],
+    toLinear: t => oklchToLinear([t[0], t[1] * 0.4, t[2] * 360]),
+  },
+  {
+    id: 'lab', name: 'CIELAB',
+    axes: [axisScaled('L', 100, 1), axisSigned('a', -128, 128, 1), axisSigned('b', -128, 128, 1)],
+    planes: [[1, 2, 0, 0.7], [1, 0, 2, 0.5], [2, 0, 1, 0.5]],
+    toLinear: t => labToLinear([t[0] * 100, lerp(-128, 128, t[1]), lerp(-128, 128, t[2])]),
+  },
+  {
+    id: 'lch', name: 'CIELCH',
+    axes: [axisScaled('L', 100, 1), axisScaled('C', 150, 1), axisHue('H')],
+    planes: [[2, 1, 0, 0.7], [2, 0, 1, 0.5], [1, 0, 2, 0.0]],
+    toLinear: t => lchToLinear([t[0] * 100, t[1] * 150, t[2] * 360]),
+  },
+];
+
+function sampleSlice(spaceIdx, planeIdx, slice, tx, ty) {
+  const sp = SPACES[spaceIdx], pl = sp.planes[planeIdx];
+  const t = [0, 0, 0];
+  t[pl[0]] = tx; t[pl[1]] = ty; t[pl[2]] = slice;
+  const lin = sp.toLinear(t);
+  const inGamut = lin.every(v => v >= -GAMUT_EPS && v <= 1 + GAMUT_EPS);
+  return { rgb: linearToSrgb3(lin.map(clamp01)), inGamut, lin };
+}
+
+/* ---------- RGB <-> everything (for the reference readout) ---------- */
+function rgbToAll(rgb) {
+  const lin = srgbToLinear3(rgb);
+  const oklab = linearToOklab(lin);
+  const lab = linearToLab(lin);
+  return {
+    srgb: rgb, lin,
+    hsv: rgbToHsv(rgb), hsl: rgbToHsl(rgb),
+    oklab, oklch: oklabToOklch(oklab),
+    lab, lch: labToLch(lab),
+  };
+}
+const hexToRgb = hex => {
+  const n = parseInt(hex.slice(1), 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+};
+const rgbToHex = rgb =>
+  '#' + rgb.map(v => Math.round(clamp01(v) * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
+
+/* ---------- Interpolation spaces ---------- */
+const GRAD_SPACES = [
+  { name: 'sRGB', toSpace: rgb => rgb, fromSpace: c => c },
+  { name: 'Linear sRGB', toSpace: rgb => srgbToLinear3(rgb), fromSpace: c => linearToSrgb3(c) },
+  { name: 'OKLab', toSpace: rgb => linearToOklab(srgbToLinear3(rgb)), fromSpace: c => linearToSrgb3(oklabToLinear(c)) },
+  {
+    name: 'OKLCH', hueIndex: 2,
+    toSpace: rgb => oklabToOklch(linearToOklab(srgbToLinear3(rgb))),
+    fromSpace: c => linearToSrgb3(oklchToLinear(c)),
+  },
+  { name: 'HSV', hueIndex: 0, toSpace: rgbToHsv, fromSpace: hsvToRgb },
+  { name: 'HSL', hueIndex: 0, toSpace: rgbToHsl, fromSpace: hslToRgb },
+  { name: 'CIELAB', toSpace: rgb => linearToLab(srgbToLinear3(rgb)), fromSpace: c => linearToSrgb3(labToLinear(c)) },
+  {
+    name: 'CIELCH', hueIndex: 2,
+    toSpace: rgb => labToLch(linearToLab(srgbToLinear3(rgb))),
+    fromSpace: c => linearToSrgb3(lchToLinear(c)),
+  },
+];
+function interpGradient(sp, rgbA, rgbB, t) {
+  const a = sp.toSpace(rgbA), b = sp.toSpace(rgbB);
+  const c = a.map((v, i) => (i === sp.hueIndex ? lerpHue(v, b[i], t) : lerp(v, b[i], t)));
+  return sp.fromSpace(c).map(clamp01);
+}
+// </color-math>
+
+/* ----------------------------------------------------------------------- */
+/* UI                                                                      */
+/* ----------------------------------------------------------------------- */
+
+const N = 480;
+const sliceCanvas = document.getElementById('sliceCanvas');
+const sliceCtx = sliceCanvas.getContext('2d', { willReadFrequently: true });
+sliceCanvas.width = N;
+sliceCanvas.height = N;
+
+const el = id => document.getElementById(id);
+const spaceButtonsEl = el('spaceButtons');
+const planeButtonsEl = el('planeButtons');
+const sliceTitle = el('sliceTitle');
+const planeBadge = el('planeBadge');
+const sliceLabel = el('sliceLabel');
+const sliceSlider = el('sliceSlider');
+const resetBtn = el('resetBtn');
+const hoverBar = el('hoverBar');
+const refSwatch = el('refSwatch');
+const refSource = el('refSource');
+const refGamut = el('refGamut');
+const pinPicker = el('pinPicker');
+const readoutsEl = el('readouts');
+const gradA = el('gradA');
+const gradB = el('gradB');
+const swapGrad = el('swapGrad');
+const gradRowsEl = el('gradRows');
+
+const state = {
+  space: 0,
+  plane: 0,
+  slice: SPACES[0].planes[0][3],
+  hover: null,
+  pinned: hexToRgb(pinPicker.value),
+};
+
+const readoutEls = {};
+const READOUTS = {
+  srgb: a => `R ${Math.round(a.srgb[0] * 255)}  G ${Math.round(a.srgb[1] * 255)}  B ${Math.round(a.srgb[2] * 255)}  (0..255)`,
+  lin: a => a.lin.map(v => v.toFixed(4)).join('  '),
+  hsv: a => `H ${(a.hsv[0] * 360).toFixed(1)}°  S ${(a.hsv[1] * 100).toFixed(1)}%  V ${(a.hsv[2] * 100).toFixed(1)}%`,
+  hsl: a => `H ${(a.hsl[0] * 360).toFixed(1)}°  S ${(a.hsl[1] * 100).toFixed(1)}%  L ${(a.hsl[2] * 100).toFixed(1)}%`,
+  oklab: a => `L ${a.oklab[0].toFixed(3)}  a ${sgn(a.oklab[1], 3)}  b ${sgn(a.oklab[2], 3)}`,
+  oklch: a => `L ${a.oklch[0].toFixed(3)}  C ${a.oklch[1].toFixed(3)}  H ${a.oklch[2].toFixed(1)}°`,
+  lab: a => `L ${a.lab[0].toFixed(1)}  a ${sgn(a.lab[1], 1)}  b ${sgn(a.lab[2], 1)}`,
+  lch: a => `L ${a.lch[0].toFixed(1)}  C ${a.lch[1].toFixed(1)}  H ${a.lch[2].toFixed(1)}°`,
+};
+
+/* Build static DOM. */
+SPACES.forEach((sp, i) => {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'space-btn';
+  btn.dataset.space = String(i);
+  const key = document.createElement('span');
+  key.className = 'key';
+  key.textContent = String(i + 1);
+  btn.append(sp.name, key);
+  btn.addEventListener('click', () => selectSpace(i));
+  spaceButtonsEl.appendChild(btn);
+
+  const row = document.createElement('div');
+  row.className = 'ro';
+  const dt = document.createElement('dt');
+  dt.textContent = sp.name;
+  const dd = document.createElement('dd');
+  row.append(dt, dd);
+  readoutsEl.appendChild(row);
+  readoutEls[sp.id] = dd;
+});
+
+const gradCanvases = GRAD_SPACES.map(sp => {
+  const row = document.createElement('div');
+  row.className = 'grad-row';
+  const name = document.createElement('span');
+  name.className = 'grad-name';
+  name.textContent = sp.name;
+  const cv = document.createElement('canvas');
+  cv.width = 720;
+  cv.height = 28;
+  cv.setAttribute('aria-label', `${sp.name} interpolation gradient`);
+  row.append(name, cv);
+  gradRowsEl.appendChild(row);
+  return cv;
+});
+
+/* Slice map rendering. */
+let sliceQueued = false;
+function scheduleSliceRender() {
+  if (sliceQueued) return;
+  sliceQueued = true;
+  requestAnimationFrame(() => {
+    sliceQueued = false;
+    renderSlice();
+  });
+}
+
+function renderSlice() {
+  const img = sliceCtx.createImageData(N, N);
+  const data = img.data;
+  const sp = SPACES[state.space], pl = sp.planes[state.plane];
+  const ax = pl[0], ay = pl[1], as = pl[2];
+  const slice = state.slice;
+  const toLinear = sp.toLinear;
+  const t = [0, 0, 0];
+  t[as] = slice;
+  let p = 0;
+
+  for (let py = 0; py < N; py++) {
+    const ty = 1 - (py + 0.5) / N;
+    t[ay] = ty;
+    for (let px = 0; px < N; px++, p += 4) {
+      t[ax] = (px + 0.5) / N;
+      const lin = toLinear(t);
+      let r, g, b;
+      if (lin[0] >= -GAMUT_EPS && lin[0] <= 1 + GAMUT_EPS &&
+          lin[1] >= -GAMUT_EPS && lin[1] <= 1 + GAMUT_EPS &&
+          lin[2] >= -GAMUT_EPS && lin[2] <= 1 + GAMUT_EPS) {
+        r = linearToSrgb(clamp01(lin[0]));
+        g = linearToSrgb(clamp01(lin[1]));
+        b = linearToSrgb(clamp01(lin[2]));
+      } else {
+        const cr = linearToSrgb(clamp01(lin[0]));
+        const cg = linearToSrgb(clamp01(lin[1]));
+        const cb = linearToSrgb(clamp01(lin[2]));
+        const lum = 0.2126 * cr + 0.7152 * cg + 0.0722 * cb;
+        r = (lum + (cr - lum) * 0.3) * 0.55 + 0.04;
+        g = (lum + (cg - lum) * 0.3) * 0.55 + 0.04;
+        b = (lum + (cb - lum) * 0.3) * 0.55 + 0.04;
+        if ((px + py) % 10 < 2.3) { r *= 0.8; g *= 0.8; b *= 0.8; }
+      }
+      data[p] = Math.round(clamp01(r) * 255);
+      data[p + 1] = Math.round(clamp01(g) * 255);
+      data[p + 2] = Math.round(clamp01(b) * 255);
+      data[p + 3] = 255;
+    }
+  }
+  sliceCtx.putImageData(img, 0, 0);
+}
+
+/* State changes. */
+function applyPlaneReset() {
+  state.slice = SPACES[state.space].planes[state.plane][3];
+}
+
+function selectSpace(i) {
+  state.space = i;
+  state.plane = 0;
+  applyPlaneReset();
+  state.hover = null;
+  syncUI();
+}
+
+function selectPlane(j) {
+  state.plane = j;
+  applyPlaneReset();
+  state.hover = null;
+  syncUI();
+}
+
+function setSlice(v) {
+  state.slice = Math.round(clamp01(v) * 1000) / 1000;
+  state.hover = null;
+  syncUI();
+}
+
+function syncUI() {
+  const sp = SPACES[state.space], pl = sp.planes[state.plane];
+  const xAxis = sp.axes[pl[0]], yAxis = sp.axes[pl[1]], sAxis = sp.axes[pl[2]];
+
+  spaceButtonsEl.querySelectorAll('.space-btn').forEach((btn, i) => {
+    btn.classList.toggle('active', i === state.space);
+    btn.setAttribute('aria-pressed', String(i === state.space));
+  });
+
+  planeButtonsEl.replaceChildren();
+  sp.planes.forEach((p, j) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'plane-btn' + (j === state.plane ? ' active' : '');
+    btn.setAttribute('aria-pressed', String(j === state.plane));
+    const axes = document.createElement('span');
+    axes.className = 'axes';
+    axes.textContent = `${sp.axes[p[0]].name} × ${sp.axes[p[1]].name}`;
+    const sl = document.createElement('span');
+    sl.className = 'slice-axis';
+    sl.textContent = `slice ${sp.axes[p[2]].name}`;
+    btn.append(axes, sl);
+    btn.addEventListener('click', () => selectPlane(j));
+    planeButtonsEl.appendChild(btn);
+  });
+
+  sliceTitle.textContent = sp.name;
+  planeBadge.textContent = `x: ${xAxis.name} · y: ${yAxis.name} · slice: ${sAxis.name}`;
+  sliceLabel.textContent = `${sAxis.name} = ${sAxis.format(state.slice)}`;
+  sliceSlider.value = String(state.slice);
+  sliceSlider.setAttribute('aria-label', `Slice value for ${sAxis.name}`);
+
+  updateHoverBar();
+  updateReference();
+  scheduleSliceRender();
+}
+
+/* Reference color readout. */
+function activeColor() {
+  return state.hover ? { rgb: state.hover.rgb, hover: true, inGamut: state.hover.inGamut } : null;
+}
+
+function updateReference() {
+  const hov = activeColor();
+  const rgb = hov ? hov.rgb : state.pinned;
+  const hex = rgbToHex(rgb);
+  const all = rgbToAll(rgb);
+  const r8 = Math.round(rgb[0] * 255), g8 = Math.round(rgb[1] * 255), b8 = Math.round(rgb[2] * 255);
+
+  refSwatch.style.background = `rgb(${r8}, ${g8}, ${b8})`;
+  refSwatch.style.color = (0.2126 * all.lin[0] + 0.7152 * all.lin[1] + 0.0722 * all.lin[2]) > 0.36 ? '#0c0f14' : '#f5f7fb';
+  refSwatch.textContent = hex;
+
+  if (hov) {
+    refSource.textContent = `Hover preview · click map to pin ${hex}`;
+    refGamut.textContent = hov.inGamut ? 'inside sRGB gamut' : 'outside sRGB gamut (clipped)';
+    refGamut.classList.toggle('warn', !hov.inGamut);
+  } else {
+    refSource.textContent = 'Pinned color · hover map to preview, click to pin';
+    refGamut.textContent = 'sRGB';
+    refGamut.classList.remove('warn');
+  }
+
+  for (const sp of SPACES) readoutEls[sp.id].textContent = READOUTS[sp.id](all);
+}
+
+function updateHoverBar() {
+  const hov = state.hover;
+  hoverBar.replaceChildren();
+  if (!hov) {
+    hoverBar.textContent = 'Hover the map to inspect colors · click to pin';
+    return;
+  }
+  const sp = SPACES[state.space], pl = sp.planes[state.plane];
+  const dot = document.createElement('span');
+  dot.className = 'dot';
+  dot.style.background = `rgb(${hov.rgb.map(v => Math.round(v * 255)).join(',')})`;
+  const text = document.createElement('span');
+  const x = `${sp.axes[pl[0]].name} ${sp.axes[pl[0]].format(hov.tx)}`;
+  const y = `${sp.axes[pl[1]].name} ${sp.axes[pl[1]].format(hov.ty)}`;
+  const s = `slice ${sp.axes[pl[2]].name} ${sp.axes[pl[2]].format(state.slice)}`;
+  text.textContent = `${x} · ${y} · ${s} → ${rgbToHex(hov.rgb)} `;
+  if (!hov.inGamut) {
+    const warn = document.createElement('span');
+    warn.className = 'warn';
+    warn.textContent = '· outside sRGB (clipped)';
+    text.appendChild(warn);
+  }
+  hoverBar.append(dot, text);
+}
+
+function eventToSample(e) {
+  const r = sliceCanvas.getBoundingClientRect();
+  const tx = clamp01((e.clientX - r.left) / r.width);
+  const ty = 1 - clamp01((e.clientY - r.top) / r.height);
+  const s = sampleSlice(state.space, state.plane, state.slice, tx, ty);
+  s.tx = tx; s.ty = ty;
+  return s;
+}
+
+sliceCanvas.addEventListener('pointermove', e => {
+  state.hover = eventToSample(e);
+  updateHoverBar();
+  updateReference();
+});
+sliceCanvas.addEventListener('pointerleave', () => {
+  state.hover = null;
+  updateHoverBar();
+  updateReference();
+});
+sliceCanvas.addEventListener('click', e => {
+  const s = eventToSample(e);
+  state.hover = s;
+  state.pinned = s.rgb.slice();
+  pinPicker.value = rgbToHex(state.pinned).toLowerCase();
+  updateHoverBar();
+  updateReference();
+});
+
+pinPicker.addEventListener('input', () => {
+  state.pinned = hexToRgb(pinPicker.value);
+  state.hover = null;
+  updateHoverBar();
+  updateReference();
+});
+
+sliceSlider.addEventListener('input', () => setSlice(parseFloat(sliceSlider.value)));
+resetBtn.addEventListener('click', () => setSlice(SPACES[state.space].planes[state.plane][3]));
+
+/* Gradient strips. */
+function renderGradients() {
+  const a = hexToRgb(gradA.value), b = hexToRgb(gradB.value);
+  GRAD_SPACES.forEach((sp, i) => {
+    const cv = gradCanvases[i];
+    const W = cv.width, H = cv.height;
+    const ctx = cv.getContext('2d');
+    const img = ctx.createImageData(W, H);
+    const d = img.data;
+    for (let x = 0; x < W; x++) {
+      const rgb = interpGradient(sp, a, b, (x + 0.5) / W);
+      const R = Math.round(rgb[0] * 255), G = Math.round(rgb[1] * 255), B = Math.round(rgb[2] * 255);
+      for (let y = 0; y < H; y++) {
+        const p = (y * W + x) * 4;
+        d[p] = R; d[p + 1] = G; d[p + 2] = B; d[p + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  });
+}
+gradA.addEventListener('input', renderGradients);
+gradB.addEventListener('input', renderGradients);
+swapGrad.addEventListener('click', () => {
+  [gradA.value, gradB.value] = [gradB.value, gradA.value];
+  renderGradients();
+});
+
+/* Keyboard shortcuts. */
+window.addEventListener('keydown', e => {
+  const tag = e.target && e.target.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key >= '1' && e.key <= '8') {
+    selectSpace(Number(e.key) - 1);
+    e.preventDefault();
+  } else if (e.key === 'ArrowUp') {
+    selectPlane((state.plane + 2) % 3);
+    e.preventDefault();
+  } else if (e.key === 'ArrowDown') {
+    selectPlane((state.plane + 1) % 3);
+    e.preventDefault();
+  } else if (e.key === 'ArrowLeft') {
+    setSlice(state.slice - 0.02);
+    e.preventDefault();
+  } else if (e.key === 'ArrowRight') {
+    setSlice(state.slice + 0.02);
+    e.preventDefault();
+  } else if (e.key === 'r' || e.key === 'R') {
+    setSlice(SPACES[state.space].planes[state.plane][3]);
+  }
+});
+
+/* Boot. */
+syncUI();
+renderGradients();
+</script>
+</body>
+</html>

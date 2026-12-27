@@ -2,7 +2,7 @@
  * triangle.c -- Android NativeActivity triangle example for mu_vk_mobile.
  *
  * Build, install & launch on a connected device:
- *   make -C mu_vk_mobile run-android
+ *   make -C mobile run-android
  */
 #include "mu_platform_mobile.h"
 

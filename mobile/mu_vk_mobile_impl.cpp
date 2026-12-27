@@ -7,6 +7,7 @@
 
 #define MU_VKM_IMPLEMENTATION
 #include "mu_vk_mobile.h"
+#include "mu_vk_mobile_prof.h"
 
 #include <volk.h>
 
@@ -45,6 +46,24 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+
+#if MU_VKM_PROFILE && defined(__ANDROID__) && (__ANDROID_API__ >= 30)
+#include <android/log.h>
+#include <android/thermal.h>
+#define VKM_HAS_ANDROID_THERMAL 1
+#else
+#define VKM_HAS_ANDROID_THERMAL 0
+#endif
+
+#if MU_VKM_PROFILE
+static double vkm__now_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec * 1e-6;
+}
+#endif
 
 /* ----------------------------------------------------------------------- */
 /* Internal constants                                                      */
@@ -64,6 +83,10 @@ typedef struct BufEntry {
     VmaAllocation alloc;
     uint64_t      size;
     void         *mapped;
+#if MU_VKM_PROFILE
+    uint64_t      alloc_bytes;
+    uint32_t      mem_cat;
+#endif
 } BufEntry;
 
 typedef struct ImgEntry {
@@ -78,6 +101,10 @@ typedef struct ImgEntry {
     Format        format;
     uint32_t      aspect;
     bool          external; /* true for swapchain images */
+#if MU_VKM_PROFILE
+    uint64_t      alloc_bytes;
+    uint32_t      mem_cat;
+#endif
 } ImgEntry;
 
 typedef struct ViewEntry {
@@ -135,7 +162,70 @@ typedef struct DestroyRec {
     VkDescriptorSet    set;
     VmaAllocation      alloc;
     bool               has_alloc;
+#if MU_VKM_PROFILE
+    uint64_t           alloc_bytes;
+    uint32_t           mem_cat;
+#endif
 } DestroyRec;
+
+#if MU_VKM_PROFILE
+struct VkmProf {
+    mu_stats       frame_stats;
+    mu_stats       wait_stats;
+    mu_stats       submit_stats;
+    mu_alloc_stats cpu_alloc;
+
+    VkQueryPool    qpools[MU_VKM_FRAMES_IN_FLIGHT];
+    uint32_t       q_count[MU_VKM_FRAMES_IN_FLIGHT];
+    uint32_t       span_count[MU_VKM_FRAMES_IN_FLIGHT];
+    uint32_t       frame_span_id[MU_VKM_FRAMES_IN_FLIGHT];
+    char           span_names[MU_VKM_FRAMES_IN_FLIGHT][MU_VKM_PROF_MAX_GPU_SPANS][MU_VKM_PROF_SPAN_NAME_LEN];
+    uint32_t       span_qbegin[MU_VKM_FRAMES_IN_FLIGHT][MU_VKM_PROF_MAX_GPU_SPANS];
+    uint32_t       span_qend[MU_VKM_FRAMES_IN_FLIGHT][MU_VKM_PROF_MAX_GPU_SPANS];
+    float          timestamp_period_ns;
+    bool           timestamps_supported;
+
+    GpuSpan        last_spans[MU_VKM_PROF_MAX_GPU_SPANS];
+    uint32_t       last_span_count;
+    double         last_gpu_frame_ms;
+    bool           last_gpu_valid;
+
+    double         last_frame_ms;
+    double         last_wait_ms;
+    double         last_submit_ms;
+    double         frame_start_ms;
+    double         last_log_ms;
+
+    FrameCounters  cur_cnt;
+    FrameCounters  last_cnt;
+    uint64_t       ubo_peak, vbo_peak, staging_peak, cpu_arena_peak;
+    uint64_t       ubo_last, vbo_last, staging_last, cpu_arena_last;
+
+    uint64_t       mem_bytes[MEM_CAT_COUNT];
+    uint64_t       mem_cap_bytes;
+    uint32_t       warn_pct;
+    uint32_t       crit_pct;
+    bool           has_ext_budget;
+
+#if VKM_HAS_ANDROID_THERMAL
+    AThermalManager *thermal_mgr;
+#endif
+};
+
+static void prof_mem_add(Ctx *c, uint32_t cat, uint64_t bytes)
+{
+    if (c && c->prof && cat < MEM_CAT_COUNT)
+        c->prof->mem_bytes[cat] += bytes;
+}
+
+static void prof_mem_sub(Ctx *c, uint32_t cat, uint64_t bytes)
+{
+    if (c && c->prof && cat < MEM_CAT_COUNT) {
+        if (c->prof->mem_bytes[cat] >= bytes) c->prof->mem_bytes[cat] -= bytes;
+        else c->prof->mem_bytes[cat] = 0u;
+    }
+}
+#endif /* MU_VKM_PROFILE */
 
 /* ----------------------------------------------------------------------- */
 /* Hashing helper (64-bit FNV-1a + avalanche mix)                          */
@@ -229,6 +319,9 @@ static void destroy_rec_cb(void *ptr, void *user)
                 vmaDestroyBuffer(vma, r->buf, r->alloc);
             else
                 vkDestroyBuffer(c->device, r->buf, NULL);
+#if MU_VKM_PROFILE
+            if (r->has_alloc) prof_mem_sub(c, r->mem_cat, r->alloc_bytes);
+#endif
         }
         break;
     case DESTROY_IMG:
@@ -237,6 +330,9 @@ static void destroy_rec_cb(void *ptr, void *user)
                 vmaDestroyImage(vma, r->img, r->alloc);
             else
                 vkDestroyImage(c->device, r->img, NULL);
+#if MU_VKM_PROFILE
+            if (r->has_alloc) prof_mem_sub(c, r->mem_cat, r->alloc_bytes);
+#endif
         }
         break;
     case DESTROY_VIEW:
@@ -307,6 +403,9 @@ static bool ring_init(Ctx *c, RingSlice *r, uint64_t cap, VkBufferUsageFlags usa
     r->mapped    = (uint8_t *)info.pMappedData;
     r->cap       = cap;
     r->head      = 0u;
+#if MU_VKM_PROFILE
+    prof_mem_add(c, MEM_CAT_RINGS, info.size ? info.size : cap);
+#endif
     return r->mapped != NULL;
 }
 
@@ -586,6 +685,10 @@ static void fill_cmd_fn(CmdFnTable *t)
     t->copy_buffer          = vkCmdCopyBuffer;
     t->copy_buffer_to_image = vkCmdCopyBufferToImage;
     t->dispatch             = vkCmdDispatch;
+#if MU_VKM_PROFILE
+    t->write_timestamp      = vkCmdWriteTimestamp;
+    t->reset_query_pool     = vkCmdResetQueryPool;
+#endif
 }
 
 /* Per-frame draw UBO descriptor sets (one per frame slot pointing at slot->ubo.buf) */
@@ -734,7 +837,7 @@ GpuStatus init_ctx(Ctx *c, const CtxDesc *desc)
         }
     }
 
-    /* Check swapchain extension support (only enable if VK_KHR_surface requested) */
+    /* Check swapchain + opportunistic VK_EXT_memory_budget extension support */
     bool has_surface_ext = false;
     for (uint32_t i = 0; i < ext_count; ++i) {
         if (strcmp(exts[i], VK_KHR_SURFACE_EXTENSION_NAME) == 0) {
@@ -744,16 +847,21 @@ GpuStatus init_ctx(Ctx *c, const CtxDesc *desc)
     }
     const char *dev_exts[4];
     uint32_t dev_ext_count = 0u;
-    if (has_surface_ext) {
+    bool has_mem_budget = false;
+    {
         uint32_t dev_ext_avail = 0u;
         vkEnumerateDeviceExtensionProperties(c->phys, NULL, &dev_ext_avail, NULL);
         VkExtensionProperties *deps = dev_ext_avail ? (VkExtensionProperties *)MU_MALLOC(dev_ext_avail * sizeof(*deps)) : NULL;
         if (deps && vkEnumerateDeviceExtensionProperties(c->phys, NULL, &dev_ext_avail, deps) == VK_SUCCESS) {
             for (uint32_t i = 0; i < dev_ext_avail; ++i) {
-                if (strcmp(deps[i].extensionName, VK_KHR_SWAPCHAIN_EXTENSION_NAME) == 0) {
+                if (has_surface_ext && strcmp(deps[i].extensionName, VK_KHR_SWAPCHAIN_EXTENSION_NAME) == 0)
                     dev_exts[dev_ext_count++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
-                    break;
+#if MU_VKM_PROFILE
+                if (strcmp(deps[i].extensionName, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME) == 0) {
+                    dev_exts[dev_ext_count++] = VK_EXT_MEMORY_BUDGET_EXTENSION_NAME;
+                    has_mem_budget = true;
                 }
+#endif
             }
         }
         MU_FREE(deps);
@@ -817,6 +925,7 @@ GpuStatus init_ctx(Ctx *c, const CtxDesc *desc)
 
     VmaAllocatorCreateInfo vci = {};
     vci.vulkanApiVersion = VK_API_VERSION_1_1;
+    vci.flags = has_mem_budget ? (VmaAllocatorCreateFlags)VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT : 0u;
     vci.physicalDevice = c->phys;
     vci.device = c->device;
     vci.instance = c->instance;
@@ -828,6 +937,48 @@ GpuStatus init_ctx(Ctx *c, const CtxDesc *desc)
         return GPU_ERR_INIT;
     }
     c->vma = vma;
+
+#if MU_VKM_PROFILE
+    c->prof = (VkmProf *)MU_MALLOC(sizeof(VkmProf));
+    if (!c->prof) { shutdown_ctx(c); return GPU_ERR_OOM; }
+    memset(c->prof, 0, sizeof(VkmProf));
+    mu_stats_init(&c->prof->frame_stats,  64u, 0.05, 100.0);
+    mu_stats_init(&c->prof->wait_stats,   64u, 0.01, 100.0);
+    mu_stats_init(&c->prof->submit_stats, 64u, 0.01, 100.0);
+    mu_alloc_stats_init(&c->prof->cpu_alloc, NULL, NULL, NULL, NULL);
+    c->prof->has_ext_budget = has_mem_budget;
+    c->prof->mem_cap_bytes  = desc->mem_budget_cap_bytes;
+    c->prof->warn_pct       = desc->mem_warn_pct ? desc->mem_warn_pct : MU_VKM_PROF_DEFAULT_WARN_PCT;
+    c->prof->crit_pct       = desc->mem_crit_pct ? desc->mem_crit_pct : MU_VKM_PROF_DEFAULT_CRIT_PCT;
+    c->prof->timestamp_period_ns = props.limits.timestampPeriod;
+    c->prof->last_log_ms    = vkm__now_ms();
+    {
+        uint32_t qfc = 0u;
+        vkGetPhysicalDeviceQueueFamilyProperties(c->phys, &qfc, NULL);
+        VkQueueFamilyProperties *qfp = qfc ? (VkQueueFamilyProperties *)MU_MALLOC(qfc * sizeof(*qfp)) : NULL;
+        if (qfp) {
+            vkGetPhysicalDeviceQueueFamilyProperties(c->phys, &qfc, qfp);
+            if (c->queue_family < qfc)
+                c->prof->timestamps_supported = (qfp[c->queue_family].timestampValidBits > 0u) && (props.limits.timestampPeriod > 0.0f);
+        }
+        MU_FREE(qfp);
+    }
+    if (c->prof->timestamps_supported) {
+        for (uint32_t i = 0; i < MU_VKM_FRAMES_IN_FLIGHT; ++i) {
+            VkQueryPoolCreateInfo qpci = {};
+            qpci.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+            qpci.queryType = VK_QUERY_TYPE_TIMESTAMP;
+            qpci.queryCount = MU_VKM_PROF_MAX_GPU_SPANS * 2u;
+            if (vkCreateQueryPool(c->device, &qpci, NULL, &c->prof->qpools[i]) != VK_SUCCESS)
+                c->prof->timestamps_supported = false;
+        }
+    }
+#if VKM_HAS_ANDROID_THERMAL
+    c->prof->thermal_mgr = AThermal_acquireManager();
+#endif
+#else
+    (void)has_mem_budget;
+#endif /* MU_VKM_PROFILE */
 
     /* Pipeline cache (optional auto-load) */
     VkPipelineCacheCreateInfo pcci = {};
@@ -1031,6 +1182,24 @@ void shutdown_ctx(Ctx *c)
     }
 
     if (c->vma) vmaDestroyAllocator((VmaAllocator)c->vma);
+#if MU_VKM_PROFILE
+    if (c->prof) {
+        if (c->device != VK_NULL_HANDLE) {
+            for (uint32_t i = 0; i < MU_VKM_FRAMES_IN_FLIGHT; ++i) {
+                if (c->prof->qpools[i] != VK_NULL_HANDLE)
+                    vkDestroyQueryPool(c->device, c->prof->qpools[i], NULL);
+            }
+        }
+#if VKM_HAS_ANDROID_THERMAL
+        if (c->prof->thermal_mgr) AThermal_releaseManager(c->prof->thermal_mgr);
+#endif
+        mu_stats_destroy(&c->prof->frame_stats);
+        mu_stats_destroy(&c->prof->wait_stats);
+        mu_stats_destroy(&c->prof->submit_stats);
+        MU_FREE(c->prof);
+        c->prof = NULL;
+    }
+#endif
     if (c->device != VK_NULL_HANDLE) vkDestroyDevice(c->device, NULL);
     if (c->debug_messenger != VK_NULL_HANDLE && vkDestroyDebugUtilsMessengerEXT)
         vkDestroyDebugUtilsMessengerEXT(c->instance, c->debug_messenger, NULL);
@@ -1377,7 +1546,14 @@ Buf buf_create(Ctx *c, const BufDesc *desc)
     if (vmaCreateBuffer((VmaAllocator)c->vma, &bci, &aci, &buf, &alloc, &info) != VK_SUCCESS)
         return BUF_NULL;
 
-    BufEntry e = { buf, alloc, desc->size, desc->mapped ? info.pMappedData : NULL };
+    BufEntry e = { buf, alloc, desc->size, desc->mapped ? info.pMappedData : NULL
+#if MU_VKM_PROFILE
+                   , info.size ? info.size : desc->size, MEM_CAT_BUFFERS
+#endif
+                 };
+#if MU_VKM_PROFILE
+    prof_mem_add(c, MEM_CAT_BUFFERS, e.alloc_bytes);
+#endif
     return (Buf){ mu_handle_pool_alloc(&c->bufs, &e) };
 }
 
@@ -1398,6 +1574,10 @@ void buf_destroy(Ctx *c, Buf b)
     rec.buf = e->buf;
     rec.alloc = e->alloc;
     rec.has_alloc = true;
+#if MU_VKM_PROFILE
+    rec.alloc_bytes = e->alloc_bytes;
+    rec.mem_cat = e->mem_cat;
+#endif
     mu_handle_pool_free(&c->bufs, b.h);
     defer_push(c, &rec);
 }
@@ -1440,11 +1620,25 @@ Img img_create(Ctx *c, const ImgDesc *desc, ImgView *out_default_view)
 
     VkImage img = VK_NULL_HANDLE;
     VmaAllocation alloc = VK_NULL_HANDLE;
-    if (vmaCreateImage((VmaAllocator)c->vma, &ici, &aci, &img, &alloc, NULL) != VK_SUCCESS)
+    VmaAllocationInfo img_info = {};
+    if (vmaCreateImage((VmaAllocator)c->vma, &ici, &aci, &img, &alloc, &img_info) != VK_SUCCESS)
         return IMG_NULL;
 
+#if MU_VKM_PROFILE
+    uint32_t mcat = (desc->mem == MEM_LAZY_GPU || (desc->usage & IMG_TRANSIENT)) ? MEM_CAT_TRANSIENT_LAZY :
+                    (desc->usage & (IMG_COLOR_ATT | IMG_DEPTH_ATT))              ? MEM_CAT_RENDER_TARGETS :
+                                                                                   MEM_CAT_TEXTURES;
+    uint64_t abytes = img_info.size;
+    prof_mem_add(c, mcat, abytes);
+#else
+    (void)img_info;
+#endif
     ImgEntry ie = { img, alloc, desc->width, desc->height, depth, mips, layers,
-                    desc->samples ? desc->samples : 1u, desc->format, aspect, false };
+                    desc->samples ? desc->samples : 1u, desc->format, aspect, false
+#if MU_VKM_PROFILE
+                    , abytes, mcat
+#endif
+                  };
     Img handle = { mu_handle_pool_alloc(&c->imgs, &ie) };
     if (out_default_view) {
         ImgViewDesc vd = {};
@@ -1495,6 +1689,10 @@ void img_destroy(Ctx *c, Img img)
     rec.img = e->img;
     rec.alloc = e->alloc;
     rec.has_alloc = !e->external;
+#if MU_VKM_PROFILE
+    rec.alloc_bytes = e->alloc_bytes;
+    rec.mem_cat = e->mem_cat;
+#endif
     mu_handle_pool_free(&c->imgs, img.h);
     defer_push(c, &rec);
 }
@@ -1551,6 +1749,9 @@ bool img_readback(Ctx *c, Img img, void *out_bytes, uint64_t size)
 
     memcpy(out_bytes, be->mapped, (size_t)size);
     vkFreeCommandBuffers(c->device, ai.commandPool, 1u, &cb);
+#if MU_VKM_PROFILE
+    prof_mem_sub(c, be->mem_cat, be->alloc_bytes);
+#endif
     vmaDestroyBuffer((VmaAllocator)c->vma, be->buf, be->alloc);
     mu_handle_pool_free(&c->bufs, tmp.h);
     return true;
@@ -1647,6 +1848,9 @@ void buf_upload(Ctx *c, Buf dst, uint64_t dst_off, const void *data, uint64_t si
     VkCommandBuffer cb = ensure_upload_cb(c);
     VkBufferCopy reg = { s.offset, dst_off, size };
     vkCmdCopyBuffer(cb, s.buf, vkm__buf_vk(c, dst), 1u, &reg);
+#if MU_VKM_PROFILE
+    if (c->prof) c->prof->cur_cnt.upload_bytes += size;
+#endif
 }
 
 void img_upload_2d(Ctx *c, Img dst, uint32_t w, uint32_t h, uint32_t mip,
@@ -1658,6 +1862,9 @@ void img_upload_2d(Ctx *c, Img dst, uint32_t w, uint32_t h, uint32_t mip,
     StagingSlice s;
     if (!staging_alloc(c, bytes, 16u, &s)) return;
     memcpy(s.ptr, pixels, (size_t)bytes);
+#if MU_VKM_PROFILE
+    if (c->prof) c->prof->cur_cnt.upload_bytes += bytes;
+#endif
     VkCommandBuffer cb = ensure_upload_cb(c);
 
     VkImageMemoryBarrier b = {};
@@ -2167,14 +2374,87 @@ GpuStatus frame_begin(Ctx *c)
     FrameSlot *slot = &c->frames[fi];
 
     if (slot->submitted) {
+#if MU_VKM_PROFILE
+        double w0 = vkm__now_ms();
+#endif
         VkResult wr = vkWaitForFences(c->device, 1u, &slot->fence, VK_TRUE, UINT64_MAX);
         if (wr != VK_SUCCESS) return GPU_ERR_LOST;
+#if MU_VKM_PROFILE
+        if (c->prof) {
+            double w_ms = vkm__now_ms() - w0;
+            c->prof->last_wait_ms = w_ms;
+            mu_stats_push(&c->prof->wait_stats, w_ms);
+
+            /* Non-blocking GPU timestamp readback for the completed slot */
+            VkmProf *pf = c->prof;
+            if (pf->timestamps_supported && pf->q_count[fi] > 0u) {
+                uint64_t res[MU_VKM_PROF_MAX_GPU_SPANS * 2u * 2u];
+                VkResult qr = vkGetQueryPoolResults(
+                    c->device, pf->qpools[fi], 0u, pf->q_count[fi],
+                    sizeof(res), res, sizeof(uint64_t) * 2u,
+                    VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT);
+                if (qr == VK_SUCCESS) {
+                    pf->last_span_count = pf->span_count[fi];
+                    pf->last_gpu_valid = false;
+                    pf->last_gpu_frame_ms = 0.0;
+                    for (uint32_t s = 0; s < pf->span_count[fi]; ++s) {
+                        uint32_t qb = pf->span_qbegin[fi][s];
+                        uint32_t qe = pf->span_qend[fi][s];
+                        uint64_t t0 = res[qb * 2u], av0 = res[qb * 2u + 1u];
+                        uint64_t t1 = res[qe * 2u], av1 = res[qe * 2u + 1u];
+                        memcpy(pf->last_spans[s].name, pf->span_names[fi][s], MU_VKM_PROF_SPAN_NAME_LEN);
+                        if (av0 && av1 && t1 >= t0) {
+                            double ms = (double)(t1 - t0) * (double)pf->timestamp_period_ns * 1e-6;
+                            pf->last_spans[s].dur_ms = ms;
+                            pf->last_spans[s].start_ticks = t0;
+                            pf->last_spans[s].end_ticks = t1;
+                            if (s == pf->frame_span_id[fi]) {
+                                pf->last_gpu_frame_ms = ms;
+                                pf->last_gpu_valid = true;
+                            }
+                        } else {
+                            pf->last_spans[s].dur_ms = 0.0;
+                            pf->last_spans[s].start_ticks = 0u;
+                            pf->last_spans[s].end_ticks = 0u;
+                        }
+                    }
+                }
+            }
+        }
+#endif
         if (slot->seq > c->completed_seq) c->completed_seq = slot->seq;
         slot->submitted = false;
     }
 
     /* Reclaim GPU resources & reset transient Option D descriptors */
     c->last_reaped = mu_deferred_free_reap(&c->delete_queue, c->completed_seq);
+#if MU_VKM_PROFILE
+    if (c->prof) {
+        c->prof->last_cnt = c->prof->cur_cnt;
+        c->prof->last_cnt.deferred_reaped = c->last_reaped;
+        c->prof->last_cnt.deferred_pending = c->delete_queue.count;
+        c->prof->last_cnt.transient_sets_used = g_transient_counts[fi];
+        memset(&c->prof->cur_cnt, 0, sizeof(c->prof->cur_cnt));
+        c->prof->ubo_last = slot->ubo.head;
+        c->prof->vbo_last = slot->vertex.head;
+        c->prof->staging_last = slot->staging.head;
+        c->prof->cpu_arena_last = mu_frame_arena_used(&c->cpu_arenas[fi]);
+        if (slot->ubo.head > c->prof->ubo_peak) c->prof->ubo_peak = slot->ubo.head;
+        if (slot->vertex.head > c->prof->vbo_peak) c->prof->vbo_peak = slot->vertex.head;
+        if (slot->staging.head > c->prof->staging_peak) c->prof->staging_peak = slot->staging.head;
+        if (c->prof->cpu_arena_last > c->prof->cpu_arena_peak) c->prof->cpu_arena_peak = c->prof->cpu_arena_last;
+        c->prof->q_count[fi] = 0u;
+        c->prof->span_count[fi] = 0u;
+        c->prof->frame_span_id[fi] = UINT32_MAX;
+        double now = vkm__now_ms();
+        if (c->prof->frame_start_ms > 0.0) {
+            double f_ms = now - c->prof->frame_start_ms;
+            c->prof->last_frame_ms = f_ms;
+            mu_stats_push(&c->prof->frame_stats, f_ms);
+        }
+        c->prof->frame_start_ms = now;
+    }
+#endif
     vkResetCommandPool(c->device, slot->cmd_pool, 0u);
     vkResetDescriptorPool(c->device, slot->desc_pool, 0u);
     for (uint32_t i = 0; i < g_transient_counts[fi]; ++i)
@@ -2211,6 +2491,12 @@ GpuStatus frame_begin(Ctx *c)
     c->cmd.last_pipe = VK_NULL_HANDLE;
     c->cmd.in_pass = false;
     c->in_frame = true;
+#if MU_VKM_PROFILE
+    if (c->prof && c->prof->timestamps_supported) {
+        c->cmd.fn->reset_query_pool(slot->cmd_main, c->prof->qpools[fi], 0u, MU_VKM_PROF_MAX_GPU_SPANS * 2u);
+        c->prof->frame_span_id[fi] = prof_gpu_begin(&c->cmd, "frame");
+    }
+#endif
     return GPU_OK;
 }
 
@@ -2222,6 +2508,11 @@ GpuStatus frame_end(Ctx *c)
     uint32_t fi = c->frame_index % MU_VKM_FRAMES_IN_FLIGHT;
     FrameSlot *slot = &c->frames[fi];
 
+#if MU_VKM_PROFILE
+    if (c->prof && c->prof->timestamps_supported && c->prof->frame_span_id[fi] != UINT32_MAX)
+        prof_gpu_end(&c->cmd, c->prof->frame_span_id[fi]);
+    double sub0 = vkm__now_ms();
+#endif
     vkEndCommandBuffer(slot->cmd_main);
     VkCommandBuffer cbs[2];
     uint32_t cb_count = 0u;
@@ -2271,7 +2562,268 @@ GpuStatus frame_end(Ctx *c)
 
     ++c->frame_index;
     ++c->total_frames;
+#if MU_VKM_PROFILE
+    if (c->prof) {
+        double s_ms = vkm__now_ms() - sub0;
+        c->prof->last_submit_ms = s_ms;
+        mu_stats_push(&c->prof->submit_stats, s_ms);
+    }
+#endif
     return status;
 }
+
+#if MU_VKM_PROFILE
+/* ----------------------------------------------------------------------- */
+/* Profiler & memory budget implementation                                 */
+/* ----------------------------------------------------------------------- */
+
+void vkm_prof__cnt_pass(Ctx *c)    { if (c && c->prof) ++c->prof->cur_cnt.pass_begins; }
+void vkm_prof__cnt_subpass(Ctx *c) { if (c && c->prof) ++c->prof->cur_cnt.subpasses; }
+void vkm_prof__cnt_pipe(Ctx *c, bool skipped) {
+    if (!c || !c->prof) return;
+    if (skipped) ++c->prof->cur_cnt.pipe_skips;
+    else         ++c->prof->cur_cnt.pipe_binds;
+}
+void vkm_prof__cnt_set(Ctx *c)     { if (c && c->prof) ++c->prof->cur_cnt.set_binds; }
+void vkm_prof__cnt_push(Ctx *c, uint32_t bytes) {
+    if (c && c->prof) c->prof->cur_cnt.push_bytes += bytes;
+}
+void vkm_prof__cnt_draw(Ctx *c, uint32_t verts, uint32_t inst, bool indexed) {
+    if (!c || !c->prof) return;
+    ++c->prof->cur_cnt.draws;
+    if (indexed) ++c->prof->cur_cnt.indexed_draws;
+    c->prof->cur_cnt.tris += (verts / 3u) * (inst ? inst : 1u);
+}
+void vkm_prof__cnt_barrier(Ctx *c) { if (c && c->prof) ++c->prof->cur_cnt.barriers; }
+
+uint32_t prof_gpu_begin(Cmd *cmd, const char *name)
+{
+    if (!cmd || !cmd->ctx || !cmd->ctx->prof || !cmd->ctx->in_frame) return UINT32_MAX;
+    VkmProf *pf = cmd->ctx->prof;
+    if (!pf->timestamps_supported) return UINT32_MAX;
+    uint32_t fi = cmd->ctx->frame_index % MU_VKM_FRAMES_IN_FLIGHT;
+    if (pf->span_count[fi] >= MU_VKM_PROF_MAX_GPU_SPANS ||
+        pf->q_count[fi] + 2u > MU_VKM_PROF_MAX_GPU_SPANS * 2u)
+        return UINT32_MAX;
+    uint32_t sid = pf->span_count[fi]++;
+    uint32_t qb  = pf->q_count[fi]++;
+    uint32_t qe  = pf->q_count[fi]++;
+    pf->span_qbegin[fi][sid] = qb;
+    pf->span_qend[fi][sid]   = qe;
+    const char *src = name ? name : "span";
+    size_t len = strlen(src);
+    if (len >= MU_VKM_PROF_SPAN_NAME_LEN) len = MU_VKM_PROF_SPAN_NAME_LEN - 1u;
+    memcpy(pf->span_names[fi][sid], src, len);
+    pf->span_names[fi][sid][len] = '\0';
+    cmd->fn->write_timestamp(cmd->cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, pf->qpools[fi], qb);
+    return sid;
+}
+
+void prof_gpu_end(Cmd *cmd, uint32_t span_id)
+{
+    if (!cmd || !cmd->ctx || !cmd->ctx->prof || span_id == UINT32_MAX) return;
+    VkmProf *pf = cmd->ctx->prof;
+    uint32_t fi = cmd->ctx->frame_index % MU_VKM_FRAMES_IN_FLIGHT;
+    if (!pf->timestamps_supported || span_id >= pf->span_count[fi]) return;
+    cmd->fn->write_timestamp(cmd->cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+                             pf->qpools[fi], pf->span_qend[fi][span_id]);
+}
+
+static TimingPct fill_pct(const mu_stats *s, double last_ms)
+{
+    TimingPct t = {};
+    t.last_ms = last_ms;
+    if (mu_stats_count(s) > 0u) {
+        t.mean_ms = mu_stats_mean(s);
+        t.min_ms  = mu_stats_min(s);
+        t.max_ms  = mu_stats_max(s);
+        t.p50_ms  = mu_stats_percentile(s, 0.50);
+        t.p90_ms  = mu_stats_percentile(s, 0.90);
+        t.p99_ms  = mu_stats_percentile(s, 0.99);
+    }
+    return t;
+}
+
+void prof_snapshot(const Ctx *c, ProfSnapshot *out)
+{
+    if (!out) return;
+    memset(out, 0, sizeof(*out));
+    out->thermal_status = THERMAL_UNKNOWN;
+    out->thermal_headroom = -1.0f;
+    if (!c || !c->prof) return;
+    const VkmProf *pf = c->prof;
+
+    out->frame = c->total_frames;
+    out->cpu_frame  = fill_pct(&pf->frame_stats,  pf->last_frame_ms);
+    out->cpu_wait   = fill_pct(&pf->wait_stats,   pf->last_wait_ms);
+    out->cpu_submit = fill_pct(&pf->submit_stats, pf->last_submit_ms);
+
+    out->gpu_frame_ms = pf->last_gpu_frame_ms;
+    out->gpu_timestamps_valid = pf->last_gpu_valid;
+    out->gpu_span_count = pf->last_span_count;
+    memcpy(out->gpu_spans, pf->last_spans, pf->last_span_count * sizeof(GpuSpan));
+
+    out->counters = pf->last_cnt;
+    uint32_t fi = c->frame_index % MU_VKM_FRAMES_IN_FLIGHT;
+    out->ubo_ring     = { pf->ubo_last,       pf->ubo_peak,       c->frames[fi].ubo.cap };
+    out->vbo_ring     = { pf->vbo_last,       pf->vbo_peak,       c->frames[fi].vertex.cap };
+    out->staging_ring = { pf->staging_last,   pf->staging_peak,   c->frames[fi].staging.cap };
+    out->cpu_arena    = { pf->cpu_arena_last, pf->cpu_arena_peak, c->cpu_arenas[fi].capacity };
+
+    uint64_t total = 0u;
+    for (uint32_t i = 0; i < MEM_CAT_COUNT; ++i) {
+        out->mem.cat_bytes[i] = pf->mem_bytes[i];
+        total += pf->mem_bytes[i];
+    }
+    out->mem.total_live_bytes = total;
+    out->mem.cap_bytes = pf->mem_cap_bytes;
+    out->mem.has_ext_budget = pf->has_ext_budget;
+    out->mem.warn_pct = pf->warn_pct;
+    out->mem.crit_pct = pf->crit_pct;
+
+    if (c->vma) {
+        VmaBudget budgets[VK_MAX_MEMORY_HEAPS];
+        vmaGetHeapBudgets((VmaAllocator)c->vma, budgets);
+        VkPhysicalDeviceMemoryProperties mp;
+        vkGetPhysicalDeviceMemoryProperties(c->phys, &mp);
+        uint64_t usage = 0u, bud = 0u;
+        for (uint32_t h = 0; h < mp.memoryHeapCount; ++h) {
+            if (mp.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) {
+                usage += budgets[h].usage;
+                bud   += budgets[h].budget;
+            }
+        }
+        out->mem.heap_usage_bytes = usage;
+        out->mem.heap_budget_bytes = bud;
+    }
+
+    uint64_t ref_usage = out->mem.total_live_bytes;
+    uint64_t ref_budget = out->mem.cap_bytes ? out->mem.cap_bytes : out->mem.heap_budget_bytes;
+    if (ref_budget > 0u) {
+        uint64_t pct = (ref_usage * 100u) / ref_budget;
+        if (pct >= pf->crit_pct)      out->mem.pressure = MEM_CRIT;
+        else if (pct >= pf->warn_pct) out->mem.pressure = MEM_WARN;
+        else                          out->mem.pressure = MEM_OK;
+    }
+
+    mu_alloc_stats_snapshot cs = mu_alloc_stats_get(&pf->cpu_alloc);
+    out->mem.cpu_current_bytes = cs.current_bytes;
+    out->mem.cpu_peak_bytes    = cs.peak_bytes;
+    out->mem.cpu_alloc_count   = cs.current_allocations;
+
+#if VKM_HAS_ANDROID_THERMAL
+    if (pf->thermal_mgr) {
+        AThermalStatus st = AThermal_getCurrentThermalStatus(pf->thermal_mgr);
+        out->thermal_status = (st >= ATHERMAL_STATUS_NONE && st <= ATHERMAL_STATUS_SHUTDOWN)
+                              ? (ThermalStatus)st : THERMAL_UNKNOWN;
+#if __ANDROID_API__ >= 31
+        out->thermal_headroom = AThermal_getThermalHeadroom(pf->thermal_mgr, 10);
+#endif
+    }
+#endif
+}
+
+void prof_reset_stats(Ctx *c)
+{
+    if (!c || !c->prof) return;
+    mu_stats_reset(&c->prof->frame_stats);
+    mu_stats_reset(&c->prof->wait_stats);
+    mu_stats_reset(&c->prof->submit_stats);
+    c->prof->ubo_peak = c->prof->vbo_peak = c->prof->staging_peak = c->prof->cpu_arena_peak = 0u;
+    mu_alloc_stats_reset_peak(&c->prof->cpu_alloc);
+}
+
+bool prof_log_summary(Ctx *c, double interval_sec)
+{
+    if (!c || !c->prof) return false;
+    double now = vkm__now_ms();
+    if (interval_sec > 0.0 && (now - c->prof->last_log_ms) < interval_sec * 1000.0)
+        return false;
+    c->prof->last_log_ms = now;
+
+    ProfSnapshot s;
+    prof_snapshot(c, &s);
+    const char *pstr = (s.mem.pressure == MEM_CRIT) ? "CRIT" :
+                       (s.mem.pressure == MEM_WARN) ? "WARN" : "OK";
+    double mb = 1024.0 * 1024.0;
+    uint64_t cap = s.mem.cap_bytes ? s.mem.cap_bytes : s.mem.heap_budget_bytes;
+    char line[320];
+    snprintf(line, sizeof(line),
+             "[prof] f=%llu | cpu p50=%.2f p99=%.2fms (wait=%.2f sub=%.2f) | gpu=%.2fms | "
+             "draws=%u skip=%u tris=%u | mem=%.1f/%.0fMB (lazy=%.1fMB) [%s] | th=%d(hr=%.2f)",
+             (unsigned long long)s.frame,
+             s.cpu_frame.p50_ms, s.cpu_frame.p99_ms,
+             s.cpu_wait.last_ms, s.cpu_submit.last_ms,
+             s.gpu_frame_ms,
+             s.counters.draws, s.counters.pipe_skips, s.counters.tris,
+             (double)s.mem.total_live_bytes / mb,
+             (double)cap / mb,
+             (double)s.mem.cat_bytes[MEM_CAT_TRANSIENT_LAZY] / mb,
+             pstr, (int)s.thermal_status, (double)s.thermal_headroom);
+#if defined(__ANDROID__)
+    __android_log_print(ANDROID_LOG_INFO, "mu_vk_mobile", "%s", line);
+#else
+    printf("%s\n", line);
+#endif
+    return true;
+}
+
+bool prof_export_chrome_trace(const Ctx *c, const char *path)
+{
+    if (!c || !c->prof || !path) return false;
+    FILE *fp = fopen(path, "wb");
+    if (!fp) return false;
+    fprintf(fp, "{\"traceEvents\":[\n");
+    bool first = true;
+
+    /* GPU spans (tid=0) */
+    const VkmProf *pf = c->prof;
+    double gpu_cursor_us = 0.0;
+    for (uint32_t i = 0; i < pf->last_span_count; ++i) {
+        const GpuSpan *sp = &pf->last_spans[i];
+        double dur_us = sp->dur_ms * 1000.0;
+        double ts_us = (sp->start_ticks > 0u)
+                       ? (double)sp->start_ticks * (double)pf->timestamp_period_ns * 0.001
+                       : gpu_cursor_us;
+        if (!first) fprintf(fp, ",\n");
+        first = false;
+        fprintf(fp, "{\"name\":\"%s\",\"cat\":\"gpu\",\"ph\":\"X\",\"ts\":%.3f,\"dur\":%.3f,\"pid\":1,\"tid\":0}",
+                sp->name, ts_us, dur_us);
+        gpu_cursor_us += dur_us;
+    }
+
+    /* CPU mu_profile trace ring events (tid=1) */
+    uint32_t cn = mu_profile_trace_count();
+    for (uint32_t i = 0; i < cn; ++i) {
+        MuProfileTraceEvent ev;
+        if (!mu_profile_trace_get(i, &ev)) continue;
+        if (!first) fprintf(fp, ",\n");
+        first = false;
+        fprintf(fp, "{\"name\":\"%s\",\"cat\":\"cpu\",\"ph\":\"X\",\"ts\":%.3f,\"dur\":%.3f,\"pid\":1,\"tid\":%u}",
+                ev.name, (double)ev.start_ns * 0.001, (double)ev.dur_ns * 0.001, ev.tid ? ev.tid : 1u);
+    }
+    fprintf(fp, "\n]}\n");
+    fclose(fp);
+    return true;
+}
+
+void *prof_cpu_alloc(Ctx *c, size_t bytes)
+{
+    if (!c || !c->prof) return MU_MALLOC(bytes);
+    return mu_alloc_stats_alloc(&c->prof->cpu_alloc, bytes);
+}
+
+void *prof_cpu_realloc(Ctx *c, void *ptr, size_t bytes)
+{
+    if (!c || !c->prof) return MU_REALLOC(ptr, bytes);
+    return mu_alloc_stats_realloc(&c->prof->cpu_alloc, ptr, bytes);
+}
+
+void prof_cpu_free(Ctx *c, void *ptr)
+{
+    if (!c || !c->prof) { MU_FREE(ptr); return; }
+    mu_alloc_stats_free(&c->prof->cpu_alloc, ptr);
+}
+#endif /* MU_VKM_PROFILE */
 
 } /* extern "C" */

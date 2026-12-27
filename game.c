@@ -18,6 +18,7 @@
  */
 
 #include "mu_platform.h"
+#include "mu_vk_prof.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -640,14 +641,17 @@ int main(void) {
             },
         };
 
+        uint32_t sp_sprites = prof_gpu_begin(cmd, "sprites");
         pass_begin(cmd, &pass);
         cmd_bind_frame_uniform(cmd, ubo_slice);
         cmd_bind_pipeline(cmd, pipe);
         cmd_push_constants(cmd, 0u, &sprites_addr, sizeof(sprites_addr));
         cmd_draw(cmd, num_sprites * 6u, 1u, 0u, 0u);
         pass_end(cmd);
+        prof_gpu_end(cmd, sp_sprites);
 
         frame_end(&ctx);
+        prof_log_summary(&ctx, 2.0);
     }
 
     shutdown_ctx(&ctx);

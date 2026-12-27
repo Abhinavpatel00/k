@@ -19,7 +19,7 @@
 extern "C" {
 
 VkResult mu_vk_vma_create(VkPhysicalDevice physical, VkDevice device, VkInstance instance,
-                          void **out_allocator) {
+                          bool enable_mem_budget, void **out_allocator) {
     VmaVulkanFunctions fns;
     memset(&fns, 0, sizeof(fns));
     fns.vkGetInstanceProcAddr                   = vkGetInstanceProcAddr;
@@ -53,6 +53,9 @@ VkResult mu_vk_vma_create(VkPhysicalDevice physical, VkDevice device, VkInstance
     VmaAllocatorCreateInfo ci;
     memset(&ci, 0, sizeof(ci));
     ci.flags            = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT;
+    if (enable_mem_budget) {
+        ci.flags |= VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT;
+    }
     ci.physicalDevice   = physical;
     ci.device           = device;
     ci.instance         = instance;
@@ -118,6 +121,33 @@ void mu_vk_vma_destroy_buffer(void *allocator, VkBuffer buffer, void *alloc) {
 void mu_vk_vma_destroy_image(void *allocator, VkImage image, void *alloc) {
     if (allocator && image)
         vmaDestroyImage((VmaAllocator)allocator, image, (VmaAllocation)alloc);
+}
+
+uint64_t mu_vk_vma_get_alloc_size(void *allocator, void *alloc) {
+    if (!allocator || !alloc) return 0u;
+    VmaAllocationInfo info;
+    vmaGetAllocationInfo((VmaAllocator)allocator, (VmaAllocation)alloc, &info);
+    return (uint64_t)info.size;
+}
+
+void mu_vk_vma_get_device_local_budget(void *allocator, VkPhysicalDevice physical,
+                                       uint64_t *out_usage, uint64_t *out_budget) {
+    if (out_usage)  *out_usage  = 0u;
+    if (out_budget) *out_budget = 0u;
+    if (!allocator || !physical) return;
+    VmaBudget budgets[VK_MAX_MEMORY_HEAPS];
+    vmaGetHeapBudgets((VmaAllocator)allocator, budgets);
+    VkPhysicalDeviceMemoryProperties mp;
+    vkGetPhysicalDeviceMemoryProperties(physical, &mp);
+    uint64_t usage = 0u, bud = 0u;
+    for (uint32_t h = 0; h < mp.memoryHeapCount; ++h) {
+        if (mp.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) {
+            usage += budgets[h].usage;
+            bud   += budgets[h].budget;
+        }
+    }
+    if (out_usage)  *out_usage  = usage;
+    if (out_budget) *out_budget = bud;
 }
 
 } /* extern "C" */

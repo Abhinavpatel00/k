@@ -45,6 +45,14 @@ extern "C" {
 /* Compile-time defaults (override with #define before including)          */
 /* ----------------------------------------------------------------------- */
 
+#ifndef MU_VK_PROFILE
+#if defined(NDEBUG)
+#define MU_VK_PROFILE 0
+#else
+#define MU_VK_PROFILE 1
+#endif
+#endif
+
 #ifndef MU_VK_MAX_COLOR_ATTACHMENTS
 #define MU_VK_MAX_COLOR_ATTACHMENTS 8u
 #endif
@@ -542,6 +550,9 @@ typedef struct CtxDesc {
     const void *pipeline_cache_data;     /* optional binary VkPipelineCache blob */
     uint64_t    pipeline_cache_size_bytes;
     void       *user_pNext;              /* appended last; duplicates owned structs UB */
+    uint64_t    mem_budget_cap_bytes;    /* optional profiler soft cap; 0 => heap budget */
+    uint32_t    mem_warn_pct;            /* 0 => 75% */
+    uint32_t    mem_crit_pct;            /* 0 => 90% */
 } CtxDesc;
 
 typedef struct BufferDesc {
@@ -874,8 +885,22 @@ typedef struct RetireRecord {
     uint8_t  pad[3];
     uint32_t next_free;
     union {
-        struct { VkBuffer buffer; void *alloc; } buffer;
-        struct { VkImage image; void *alloc; } image;
+        struct {
+            VkBuffer buffer;
+            void    *alloc;
+#if MU_VK_PROFILE
+            uint64_t alloc_bytes;
+            uint32_t mem_cat;
+#endif
+        } buffer;
+        struct {
+            VkImage  image;
+            void    *alloc;
+#if MU_VK_PROFILE
+            uint64_t alloc_bytes;
+            uint32_t mem_cat;
+#endif
+        } image;
         struct { VkImageView view; uint32_t srv_slot; uint32_t uav_slot; } view;
         struct { VkSampler sampler; } sampler;
         struct { VkPipeline pipeline; } pipeline;
@@ -973,6 +998,10 @@ typedef struct BufferRecord {
     MemoryUsage memory;
     void       *mapped;
     const char *debug_name;
+#if MU_VK_PROFILE
+    uint64_t    alloc_bytes;
+    uint32_t    mem_cat;
+#endif
 } BufferRecord;
 
 typedef struct ImageRecord {
@@ -989,6 +1018,10 @@ typedef struct ImageRecord {
     ImageLayout *subresource_layouts; /* flat [mip_levels * array_layers] when > 1 */
     bool         is_swapchain;        /* non-owned swapchain Image */
     const char  *debug_name;
+#if MU_VK_PROFILE
+    uint64_t     alloc_bytes;
+    uint32_t     mem_cat;
+#endif
 } ImageRecord;
 
 typedef struct ImageViewRecord {
@@ -1018,6 +1051,12 @@ typedef struct ShaderRecord {
     VkShaderModule vs;
     VkShaderModule fs;
     VkShaderModule cs;
+    char           vs_entry[64];
+    char           fs_entry[64];
+    char           cs_entry[64];
+    char          *slang_path;
+    char          *spv_path;
+    uint64_t       slang_mtime_ns;
     const char    *debug_name;
 } ShaderRecord;
 
@@ -1097,6 +1136,7 @@ typedef struct CtxRuntime {
     void    *volk_table;
     void    *vma_table;
     uint32_t instance_api_version;
+    uint64_t shader_hot_last_poll_ns;
 } CtxRuntime;
 
 struct Ctx {
@@ -1113,6 +1153,9 @@ struct Ctx {
     RingState                   rings;
     UploadQueue                 uploads;
     CtxRuntime                  runtime;
+#if MU_VK_PROFILE
+    struct MuVkProf            *prof;
+#endif
 };
 
 MU_STATIC_ASSERT(offsetof(Ctx, hot) == 0, "Ctx hot block first");
@@ -1176,6 +1219,7 @@ GpuStatus swapchain_resize(Ctx *c, uint32_t width, uint32_t height); /* 0,0 => s
 
 /* Shaders & pipelines (no hardware vertex streams; live reload supported). */
 Shader    create_shader(Ctx *c, const ShaderDesc *desc); /* MU_VK_NO_SHADER on failure */
+Shader    create_shader_slang(Ctx *c, const char *slang_path); /* single .slang -> build/<stem>.spv; auto-reloads in dev */
 void      destroy_shader(Ctx *c, Shader s);              /* {0} ok */
 
 Pipeline  create_pipeline(Ctx *c, const PipelineDesc *desc); /* {0} shader => no-op */
@@ -1230,6 +1274,25 @@ GpuStatus query_pool_read(Ctx *c, QueryPool q, uint32_t first, uint32_t count,
 /* Hot inline API (zero-branch in release; contracts asserted in debug)    */
 /* ----------------------------------------------------------------------- */
 
+#if MU_VK_PROFILE
+void mu_vk_prof__cnt_pipe(Ctx *c, bool skipped);
+void mu_vk_prof__cnt_push(Ctx *c, uint32_t bytes);
+void mu_vk_prof__cnt_draw(Ctx *c, uint32_t verts, uint32_t inst, bool indexed);
+void mu_vk_prof__cnt_indirect(Ctx *c, uint32_t draw_count);
+void mu_vk_prof__cnt_dispatch(Ctx *c);
+#define MU_VK_PROF_PIPE(ctx, skipped)            mu_vk_prof__cnt_pipe((ctx), (skipped))
+#define MU_VK_PROF_PUSH(ctx, bytes)              mu_vk_prof__cnt_push((ctx), (bytes))
+#define MU_VK_PROF_DRAW(ctx, v, i, idx)          mu_vk_prof__cnt_draw((ctx), (v), (i), (idx))
+#define MU_VK_PROF_INDIRECT(ctx, count)          mu_vk_prof__cnt_indirect((ctx), (count))
+#define MU_VK_PROF_DISPATCH(ctx)                 mu_vk_prof__cnt_dispatch((ctx))
+#else
+#define MU_VK_PROF_PIPE(ctx, skipped)            ((void)0)
+#define MU_VK_PROF_PUSH(ctx, bytes)              ((void)0)
+#define MU_VK_PROF_DRAW(ctx, v, i, idx)          ((void)0)
+#define MU_VK_PROF_INDIRECT(ctx, count)          ((void)0)
+#define MU_VK_PROF_DISPATCH(ctx)                 ((void)0)
+#endif
+
 static inline uint64_t buffer_address(const Ctx *c, Buffer b) {
     const BufferRecord *rec;
     MU_ASSERT(c);
@@ -1261,10 +1324,12 @@ static inline void cmd_bind_pipeline(Cmd *c, Pipeline p) {
     rec = (const PipelineRecord *)mu_handle_pool_get_const(&c->ctx->registries.pipelines, p.h);
     MU_ASSERT(rec != NULL);
     if (c->bound_pipeline == rec->vk) {
+        MU_VK_PROF_PIPE(c->ctx, true);
         return;
     }
     bp = rec->compute ? VK_PIPELINE_BIND_POINT_COMPUTE : VK_PIPELINE_BIND_POINT_GRAPHICS;
     c->fn->bind_pipeline(c->vk, bp, rec->vk);
+    MU_VK_PROF_PIPE(c->ctx, false);
     c->bound_pipeline   = rec->vk;
     c->bound_dyn_flags  = rec->dyn_flags;
     c->bound_num_colors = (uint8_t)rec->desc.num_colors;
@@ -1287,6 +1352,7 @@ static inline void cmd_push_constants(Cmd *c, uint32_t offset_bytes,
     MU_ASSERT(offset_bytes + size_bytes <= MU_VK_PUSH_BYTES);
     c->fn->push_constants(c->vk, c->bound_layout, VK_SHADER_STAGE_ALL,
                           offset_bytes, size_bytes, data);
+    MU_VK_PROF_PUSH(c->ctx, size_bytes);
 }
 
 static inline void cmd_set_viewport(Cmd *c, float x, float y, float width,
@@ -1317,6 +1383,7 @@ static inline void cmd_draw(Cmd *c, uint32_t vertex_count, uint32_t instance_cou
                             uint32_t first_vertex, uint32_t first_instance) {
     MU_ASSERT(c && c->fn);
     c->fn->draw(c->vk, vertex_count, instance_count, first_vertex, first_instance);
+    MU_VK_PROF_DRAW(c->ctx, vertex_count, instance_count, false);
 }
 
 static inline void cmd_draw_indexed(Cmd *c, uint32_t index_count, uint32_t instance_count,
@@ -1325,6 +1392,7 @@ static inline void cmd_draw_indexed(Cmd *c, uint32_t index_count, uint32_t insta
     MU_ASSERT(c && c->fn);
     c->fn->draw_indexed(c->vk, index_count, instance_count, first_index,
                         vertex_offset, first_instance);
+    MU_VK_PROF_DRAW(c->ctx, index_count, instance_count, true);
 }
 
 static inline void cmd_draw_indirect(Cmd *c, Buffer indirect_buf, uint64_t offset_bytes,
@@ -1334,6 +1402,7 @@ static inline void cmd_draw_indirect(Cmd *c, Buffer indirect_buf, uint64_t offse
     rec = (const BufferRecord *)mu_handle_pool_get_const(&c->ctx->registries.buffers, indirect_buf.h);
     MU_ASSERT(rec != NULL);
     c->fn->draw_indirect(c->vk, rec->vk, offset_bytes, draw_count, stride_bytes);
+    MU_VK_PROF_INDIRECT(c->ctx, draw_count);
 }
 
 static inline void cmd_draw_indexed_indirect(Cmd *c, Buffer indirect_buf, uint64_t offset_bytes,
@@ -1343,6 +1412,7 @@ static inline void cmd_draw_indexed_indirect(Cmd *c, Buffer indirect_buf, uint64
     rec = (const BufferRecord *)mu_handle_pool_get_const(&c->ctx->registries.buffers, indirect_buf.h);
     MU_ASSERT(rec != NULL);
     c->fn->draw_indexed_indirect(c->vk, rec->vk, offset_bytes, draw_count, stride_bytes);
+    MU_VK_PROF_INDIRECT(c->ctx, draw_count);
 }
 
 static inline void cmd_draw_indexed_indirect_count(Cmd *c, Buffer indirect_buf, uint64_t offset_bytes,
@@ -1357,11 +1427,13 @@ static inline void cmd_draw_indexed_indirect_count(Cmd *c, Buffer indirect_buf, 
     c->fn->draw_indexed_indirect_count(c->vk, ind_rec->vk, offset_bytes,
                                        cnt_rec->vk, count_offset_bytes,
                                        max_draw_count, stride_bytes);
+    MU_VK_PROF_INDIRECT(c->ctx, max_draw_count);
 }
 
 static inline void cmd_dispatch(Cmd *c, uint32_t group_x, uint32_t group_y, uint32_t group_z) {
     MU_ASSERT(c && c->fn);
     c->fn->dispatch(c->vk, group_x, group_y, group_z);
+    MU_VK_PROF_DISPATCH(c->ctx);
 }
 
 static inline void cmd_dispatch_indirect(Cmd *c, Buffer indirect_buf, uint64_t offset_bytes) {
@@ -1370,6 +1442,7 @@ static inline void cmd_dispatch_indirect(Cmd *c, Buffer indirect_buf, uint64_t o
     rec = (const BufferRecord *)mu_handle_pool_get_const(&c->ctx->registries.buffers, indirect_buf.h);
     MU_ASSERT(rec != NULL);
     c->fn->dispatch_indirect(c->vk, rec->vk, offset_bytes);
+    MU_VK_PROF_DISPATCH(c->ctx);
 }
 
 #ifdef __cplusplus
