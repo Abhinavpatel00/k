@@ -1,0 +1,48 @@
+# Clover Haven Cozy Cottage (cream plaster, terracotta roof, sage door, glowing windows, flower box)
+def m_wall(x)   = x | mat("plaster_cream", color=(0.98, 0.94, 0.86), roughness=0.80)
+def m_base(x)   = x | mat("stone_base",    color=(0.58, 0.56, 0.53), roughness=0.88)
+def m_roof(x)   = x | mat("roof_terra",    color=(0.88, 0.40, 0.30), roughness=0.66)
+def m_wood(x)   = x | mat("wood_warm",     color=(0.48, 0.31, 0.19), roughness=0.76)
+def m_door(x)   = x | mat("door_sage",     color=(0.38, 0.68, 0.50), roughness=0.66)
+def m_glow(x)   = x | mat("glow_window",   color=(1.00, 0.86, 0.48), roughness=0.20, emissive=(1.0, 0.74, 0.28))
+def m_brass(x)  = x | mat("brass_gold",    color=(0.95, 0.78, 0.26), metallic=0.85, roughness=0.24)
+def m_leaf(x)   = x | mat("leaf_box",      color=(0.30, 0.68, 0.36), roughness=0.70)
+def m_flwr(x)   = x | mat("flower_pink",   color=(0.98, 0.54, 0.66), roughness=0.58)
+def m_flw2(x)   = x | mat("flower_sun",    color=(0.99, 0.82, 0.28), roughness=0.55)
+
+plinth = box(4.6, 3.8, 0.55) | bevel("top_rim", 0.05, segs=1) | move(0, 0, 0.275) | m_base() | flat()
+walls  = box(4.2, 3.4, 2.45) | bevel("vertical", 0.09, segs=1) | move(0, 0, 1.775) | m_wall() | smooth(25)
+
+roof_prof = [(-2.45, 0.0), (2.45, 0.0), (0.0, 1.95)]
+roof   = extrude2d(roof_prof, -2.65, 2.65, plane="yz") | bevel("all", 0.06, segs=1) | move(0, 0, 2.86) | m_roof() | flat()
+ridge  = box(5.4, 0.26, 0.20) | bevel("all", 0.04, segs=1) | move(0, 0, 4.78) | m_wood() | flat()
+
+corners = union([
+    box(0.24, 0.24, 2.50) | move(sx * 2.04, sy * 1.64, 1.78) | m_wood() | flat()
+    for sx in [-1, 1] for sy in [-1, 1]
+])
+
+chimney  = box(0.70, 0.70, 1.65) | bevel("all", 0.04, segs=1) | move(1.30, 0.65, 4.35) | m_base() | flat()
+chim_rim = box(0.86, 0.86, 0.18) | bevel("all", 0.03, segs=1) | move(1.30, 0.65, 5.18) | m_base() | flat()
+
+# Front arched sage door (-Y)
+door = box(0.98, 0.14, 1.72) | bevel("top_rim", 0.12, segs=2) | move(-0.68, -1.71, 1.40) | m_door() | smooth(30)
+knob = sphere(0.068, segs=10, rings=7) | move(-0.34, -1.80, 1.32) | m_brass() | smooth(50)
+step = box(1.38, 0.66, 0.24) | bevel("top_rim", 0.03, segs=1) | move(-0.68, -2.02, 0.12) | m_base() | flat()
+
+# Awning over door
+door_awn = box(1.32, 0.65, 0.12) | rot(-20, 0, 0) | move(-0.68, -1.96, 2.40) | m_roof() | flat()
+
+# Glowing windows + flower box
+wf_frame = box(1.02, 0.14, 0.94) | bevel("all", 0.03, segs=1) | move(0.96, -1.70, 1.88) | m_wood() | flat()
+wf_glass = box(0.80, 0.16, 0.72) | move(0.96, -1.71, 1.88) | m_glow() | flat()
+fbox     = box(1.12, 0.28, 0.22) | move(0.96, -1.84, 1.34) | m_wood() | flat()
+fl_bush  = sphere(0.18, segs=10, rings=7) | scale(2.8, 0.85, 0.65) | move(0.96, -1.84, 1.50) | m_leaf() | smooth(45)
+fb1      = sphere(0.08, segs=8, rings=6) | move(0.68, -1.86, 1.58) | m_flwr() | smooth(45)
+fb2      = sphere(0.08, segs=8, rings=6) | move(0.96, -1.88, 1.60) | m_flw2() | smooth(45)
+fb3      = sphere(0.08, segs=8, rings=6) | move(1.24, -1.86, 1.58) | m_flwr() | smooth(45)
+
+wl_frame = box(0.14, 1.00, 0.94) | bevel("all", 0.03, segs=1) | move(-2.10, 0.0, 1.94) | m_wood() | flat()
+wl_glass = box(0.16, 0.78, 0.72) | move(-2.11, 0.0, 1.94) | m_glow() | flat()
+wr_frame = box(0.14, 1.00, 0.94) | bevel("all", 0.03, segs=1) | move( 2.10, 0.0, 1.94) | m_wood() | flat()
+wr_glass = box(0.16, 0.78, 0.72) | move( 2.11, 0.0, 1.94) | m_glow() | flat()

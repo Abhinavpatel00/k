@@ -1,0 +1,10 @@
+# Ripe Purple-and-White Cozy Turnip (classic cozy farm icon!)
+def m_wht(x)  = x | mat("turnip_white",  color=(0.97, 0.95, 0.90), roughness=0.58)
+def m_purp(x) = x | mat("turnip_purple", color=(0.68, 0.36, 0.78), roughness=0.56)
+def m_leaf(x) = x | mat("leaf_turnip",   color=(0.30, 0.74, 0.36), roughness=0.66)
+
+bulb = sphere(0.28, segs=14, rings=10) | scale(1.05, 1.05, 0.88) | move(0, 0, 0.19) | m_wht() | smooth(55)
+top  = sphere(0.255, segs=14, rings=9) | scale(1.02, 1.02, 0.56) | move(0, 0, 0.30) | m_purp() | smooth(55)
+l1   = sphere(0.15, segs=10, rings=7) | scale(0.75, 0.35, 1.65) | rot(10, -24, 0) | move(-0.12, 0, 0.58) | m_leaf() | smooth(45)
+l2   = sphere(0.15, segs=10, rings=7) | scale(0.75, 0.35, 1.65) | rot(-10, 24, 0) | move( 0.12, 0, 0.58) | m_leaf() | smooth(45)
+l3   = sphere(0.13, segs=10, rings=7) | scale(0.75, 0.35, 1.45) | rot(18, 0, 12) | move( 0.00, 0.08, 0.55) | m_leaf() | smooth(45)

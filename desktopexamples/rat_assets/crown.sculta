@@ -1,0 +1,33 @@
+# Regal tiny golden crown with red velvet inner dome (~0.52m wide x 0.34m tall)
+def m_gold(x) = x | mat("crown_gold", color=(0.98, 0.78, 0.22), metallic=0.88, roughness=0.22)
+def m_velvet(x) = x | mat("crown_velvet", color=(0.74, 0.08, 0.14), roughness=0.88)
+def m_ruby(x) = x | mat("crown_ruby", color=(0.96, 0.12, 0.20), metallic=0.15, roughness=0.14)
+def m_teal_gem(x) = x | mat("crown_teal_gem", color=(0.14, 0.80, 0.76), metallic=0.15, roughness=0.16)
+
+# Chunky flared metallic gold band grounded at z=0
+band = revolve([
+    (0.185, 0.00), (0.218, 0.00), (0.226, 0.025),
+    (0.218, 0.055), (0.236, 0.125), (0.244, 0.150),
+    (0.208, 0.150), (0.185, 0.02)
+], segs=14) | m_gold() | smooth(42)
+
+# Rounded gold bottom lip bead
+base_rim = torus(0.218, 0.020, segs=14, rings=5) | move(0, 0, 0.020) | m_gold() | smooth(45)
+
+# Plush puffy red velvet inner dome tucked inside gold band (base above z=0)
+velvet_dome = sphere(0.206, segs=12, rings=7) | scale(1.0, 1.0, 0.64) | move(0, 0, 0.134) | m_velvet() | smooth(50)
+
+# Tiny gold finial bead crowning the velvet top
+velvet_button = sphere(0.026, segs=6, rings=4) | move(0, 0, 0.265) | m_gold() | smooth(45)
+
+# 5 chunky pointed spikes evenly spaced around the rim (front spike facing -Y), flared slightly outward
+def spike_at(i) = cone(0.062, 0.012, 0.17, segs=5) | rot(0, 12, 0) | move(0.228, 0, 0.214) | rot(0, 0, -90 + i * 72) | m_gold() | smooth(25)
+def tip_gem(i) = sphere(0.032, segs=6, rings=4) | move(0.246, 0, 0.304) | rot(0, 0, -90 + i * 72) | m_ruby() | smooth(45)
+
+spikes = union([spike_at(i) for i in range(5)])
+gems = union([tip_gem(i) for i in range(5)])
+
+# 5 small jewel studs inlaid along the middle of the golden band
+def band_stud(i) = sphere(0.024, segs=6, rings=4) | scale(0.55, 1.0, 1.0) | move(0.228, 0, 0.082) | rot(0, 0, -90 + i * 72)
+stud_rubies = union([band_stud(0), band_stud(2), band_stud(4)]) | m_ruby() | smooth(45)
+stud_teals = union([band_stud(1), band_stud(3)]) | m_teal_gem() | smooth(45)

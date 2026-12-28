@@ -1,0 +1,43 @@
+# Glowing golden Swiss shield charm (~0.65m diameter, centered at z=0.325, facing -Y)
+def m_gold(x) = x | mat("shield_gold", color=(0.98, 0.76, 0.18), metallic=0.84, roughness=0.22)
+def m_cheese(x) = x | mat("em_cheese", color=(1.00, 0.88, 0.28), emissive=(1.00, 0.70, 0.12), roughness=0.22)
+def m_hole(x) = x | mat("shield_hole", color=(0.76, 0.46, 0.08), roughness=0.68)
+
+# Chunky hexagonal outer golden shield ring (height/width ~0.65m, base z=0)
+rim = torus(0.284, 0.042, segs=6, rings=7) | rot(90, 0, 0) | rot(0, 30, 0) | move(0, 0, 0.325) | m_gold() | smooth(35)
+
+# Main Swiss cheese body disc with carved concave holes on front (-Y) and back (+Y)
+_plate_raw = cyl(0.272, 0.082, segs=6, axis="y") | rot(0, 30, 0) | move(0, 0, 0.325)
+
+_hf1 = sphere(0.062, segs=9, rings=6) | move(-0.125, -0.070, 0.435)
+_hf2 = sphere(0.048, segs=8, rings=6) | move(0.135, -0.064, 0.245)
+_hf3 = sphere(0.042, segs=8, rings=6) | move(0.115, -0.062, 0.445)
+_hf4 = sphere(0.044, segs=8, rings=6) | move(-0.118, -0.062, 0.218)
+
+_hb1 = sphere(0.062, segs=9, rings=6) | move(0.125, 0.070, 0.435)
+_hb2 = sphere(0.048, segs=8, rings=6) | move(-0.135, 0.064, 0.245)
+_hb3 = sphere(0.042, segs=8, rings=6) | move(-0.115, 0.062, 0.445)
+_hb4 = sphere(0.044, segs=8, rings=6) | move(0.118, 0.062, 0.218)
+
+plate = _plate_raw | cut(union([_hf1, _hf2, _hf3, _hf4, _hb1, _hb2, _hb3, _hb4])) | m_gold() | smooth(32)
+
+# Darker recessed Swiss-hole liners nestled inside each crater
+def liner(x, y, z, r) = sphere(r, segs=8, rings=5) | scale(1.0, 0.38, 1.0) | move(x, y, z)
+holes_front = union([
+    liner(-0.125, -0.025, 0.435, 0.052),
+    liner(0.135, -0.029, 0.245, 0.039),
+    liner(0.115, -0.031, 0.445, 0.034),
+    liner(-0.118, -0.030, 0.218, 0.036)
+]) | m_hole() | smooth(45)
+
+holes_back = union([
+    liner(0.125, 0.025, 0.435, 0.052),
+    liner(-0.135, 0.029, 0.245, 0.039),
+    liner(-0.115, 0.031, 0.445, 0.034),
+    liner(0.118, 0.030, 0.218, 0.036)
+]) | m_hole() | smooth(45)
+
+# Bright emissive glowing center hexagonal cheese emblem on front & back
+emblem_ring_f = torus(0.106, 0.018, segs=6, rings=6) | rot(90, 0, 0) | rot(0, 30, 0) | move(0, -0.048, 0.325) | m_gold() | smooth(35)
+emblem_ring_b = torus(0.106, 0.018, segs=6, rings=6) | rot(90, 0, 0) | rot(0, 30, 0) | move(0, 0.048, 0.325) | m_gold() | smooth(35)
+emblem_glow = cyl(0.095, 0.132, segs=6, axis="y") | rot(0, 30, 0) | move(0, 0, 0.325) | m_cheese() | smooth(30)

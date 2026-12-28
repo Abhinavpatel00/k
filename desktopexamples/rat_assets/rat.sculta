@@ -1,0 +1,80 @@
+# Chubby cute rat hero (~0.75m tall, base z=0, front -Y)
+def m_fur(x) = x | mat("rat_fur", color=(0.56, 0.56, 0.62), roughness=0.82)
+def m_belly(x) = x | mat("rat_belly", color=(0.88, 0.86, 0.84), roughness=0.85)
+def m_pink(x) = x | mat("rat_pink", color=(0.96, 0.64, 0.70), roughness=0.62)
+def m_nose(x) = x | mat("rat_nose", color=(0.96, 0.36, 0.52), roughness=0.35)
+def m_eye(x) = x | mat("rat_eye", color=(0.07, 0.07, 0.09), roughness=0.10)
+def m_shine(x) = x | mat("rat_shine", color=(0.99, 0.99, 1.00), roughness=0.08)
+def m_bandana(x) = x | mat("rat_bandana", color=(0.86, 0.16, 0.18), roughness=0.68)
+def m_trim(x) = x | mat("rat_bandana_trim", color=(0.98, 0.84, 0.28), roughness=0.60)
+def m_whisk(x) = x | mat("rat_whisker", color=(0.24, 0.24, 0.28), roughness=0.55)
+
+# Plump pear-shaped chubby torso
+body = revolve([
+    (0.00, 0.04), (0.14, 0.05), (0.21, 0.12), (0.23, 0.22),
+    (0.21, 0.33), (0.16, 0.42), (0.11, 0.46), (0.00, 0.47)
+], segs=14) | scale(1.02, 0.98, 1.0) | move(0, 0.02, 0) | m_fur() | smooth(50)
+
+# Cream tummy patch on front (-Y)
+belly = sphere(0.16, segs=12, rings=8) | scale(0.95, 0.62, 1.15) | move(0, -0.135, 0.22) | m_belly() | smooth(50)
+
+# Big cute rounded head slightly forward
+head = sphere(0.18, segs=14, rings=10) | scale(1.04, 1.00, 0.94) | move(0, -0.04, 0.50) | m_fur() | smooth(50)
+
+# Tapered cute snout pointing -Y
+snout = cone(0.125, 0.048, 0.18, segs=12) | rot(92, 0, 0) | move(0, -0.20, 0.46) | m_fur() | smooth(50)
+
+# Cheeks fluff
+cheek_l = sphere(0.088, segs=10, rings=7) | scale(1.0, 0.9, 0.88) | move(-0.105, -0.13, 0.46) | m_fur() | smooth(50)
+cheek_r = sphere(0.088, segs=10, rings=7) | scale(1.0, 0.9, 0.88) | move(0.105, -0.13, 0.46) | m_fur() | smooth(50)
+
+# Bright pink button nose at tip of snout
+nose = sphere(0.046, segs=10, rings=7) | scale(1.12, 0.88, 0.88) | move(0, -0.295, 0.455) | m_nose() | smooth(50)
+
+# Little glossy dark eyes + specular white sparkle dots
+eye_l = sphere(0.036, segs=10, rings=7) | move(-0.088, -0.182, 0.535) | m_eye() | smooth(50)
+eye_r = sphere(0.036, segs=10, rings=7) | move(0.088, -0.182, 0.535) | m_eye() | smooth(50)
+shine_l = sphere(0.012, segs=6, rings=5) | move(-0.078, -0.213, 0.548) | m_shine() | smooth(50)
+shine_r = sphere(0.012, segs=6, rings=5) | move(0.098, -0.213, 0.548) | m_shine() | smooth(50)
+
+# Big iconic round ears with pink inner cups
+def ear_out(sx) = cyl(0.115, 0.042, segs=14, axis="y") | scale(1.0, 1.0, 1.05) | rot(-10, sx * 24, sx * -20) | move(sx * 0.165, -0.005, 0.655) | m_fur() | smooth(45)
+def ear_in(sx) = cyl(0.082, 0.034, segs=12, axis="y") | scale(1.0, 1.0, 1.05) | rot(-10, sx * 24, sx * -20) | move(sx * 0.162, -0.022, 0.652) | m_pink() | smooth(45)
+
+ear_l_outer = ear_out(-1)
+ear_l_inner = ear_in(-1)
+ear_r_outer = ear_out(1)
+ear_r_inner = ear_in(1)
+
+# Cute stubby whiskers
+def whisker(sx, dz, yaw) = cone(0.008, 0.003, 0.11, segs=5) | rot(0, sx * 90, sx * yaw) | move(sx * 0.095, -0.25, 0.455 + dz) | m_whisk() | flat()
+
+whisker_l1 = whisker(-1, 0.012, 16)
+whisker_l2 = whisker(-1, -0.010, 4)
+whisker_r1 = whisker(1, 0.012, -16)
+whisker_r2 = whisker(1, -0.010, -4)
+
+# Tiny red bandana collar + hanging front kerchief flap
+bandana_ring = torus(0.145, 0.032, segs=16, rings=8) | move(0, -0.01, 0.395) | m_bandana() | smooth(45)
+bandana_knot = sphere(0.036, segs=8, rings=6) | scale(1.2, 0.8, 0.9) | move(0, -0.178, 0.382) | m_trim() | smooth(45)
+bandana_flap = extrude2d([(-0.092, 0.06), (0.092, 0.06), (0.0, -0.115)], -0.016, 0.016, plane="xz") | rot(-24, 0, 0) | move(0, -0.196, 0.328) | m_bandana() | smooth(30)
+
+# Chubby stubby feet planted at z=0
+foot_l = sphere(0.068, segs=10, rings=7) | scale(0.95, 1.48, 0.56) | move(-0.105, -0.06, 0.038) | m_pink() | smooth(45)
+foot_r = sphere(0.068, segs=10, rings=7) | scale(0.95, 1.48, 0.56) | move(0.105, -0.06, 0.038) | m_pink() | smooth(45)
+
+# Stubby cute arms / paws tucked cheerfully in front
+arm_l = sweep(circle2d(0.044, segs=8), bezier([(-0.16, 0.01, 0.32), (-0.22, -0.08, 0.27), (-0.16, -0.15, 0.24)], segs=5), scale_end=0.82, cap="round") | m_fur() | smooth(45)
+arm_r = sweep(circle2d(0.044, segs=8), bezier([(0.16, 0.01, 0.32), (0.22, -0.08, 0.27), (0.16, -0.15, 0.24)], segs=5), scale_end=0.82, cap="round") | m_fur() | smooth(45)
+paw_l = sphere(0.038, segs=8, rings=6) | move(-0.155, -0.162, 0.238) | m_pink() | smooth(45)
+paw_r = sphere(0.038, segs=8, rings=6) | move(0.155, -0.162, 0.238) | m_pink() | smooth(45)
+
+# Long curved tapered pink tail sweeping out back (+Y)
+tail_path = bezier([
+    (0.0, 0.17, 0.11),
+    (0.04, 0.34, 0.04),
+    (0.19, 0.44, 0.04),
+    (0.32, 0.34, 0.07),
+    (0.36, 0.20, 0.11)
+], segs=12)
+tail = sweep(circle2d(0.034, segs=8), tail_path, scale_end=0.22, cap="round_tip") | m_pink() | smooth(45)

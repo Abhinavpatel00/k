@@ -1,0 +1,15 @@
+# Stylized Golden Ginkgo Bonsai Tree (warm amber-gold wind-swaying canopy)
+def m_bark(x)   = x | mat("bark_warm",      color=(0.36, 0.25, 0.18), roughness=0.86)
+def m_gold_a(x) = x | mat("leaf_ginkgo_a",  color=(0.98, 0.74, 0.22), roughness=0.72)
+def m_gold_b(x) = x | mat("leaf_ginkgo_b",  color=(1.00, 0.86, 0.38), roughness=0.68)
+def m_gold_c(x) = x | mat("leaf_ginkgo_c",  color=(0.92, 0.56, 0.16), roughness=0.74)
+
+trunk_1 = cone(0.32, 0.22, 1.65, segs=12) | rot(-6, -12, 0) | move(-0.08, -0.04, 0.78) | m_bark() | smooth(45)
+trunk_2 = cone(0.22, 0.14, 1.45, segs=12) | rot(8, 16, 0) | move(0.08, 0.04, 2.08) | m_bark() | smooth(45)
+branch_a = cone(0.14, 0.08, 1.25, segs=10) | rot(-8, 52, 0) | move(0.68, -0.08, 2.24) | m_bark() | smooth(40)
+
+puff_top = sphere(0.95, segs=14, rings=10) | scale(1.32, 1.22, 0.52) | move(0.14, 0.04, 3.38) | m_gold_b() | smooth(60)
+puff_mid = sphere(1.18, segs=16, rings=10) | scale(1.25, 1.18, 0.56) | move(-0.10, -0.06, 2.86) | m_gold_a() | smooth(60)
+puff_r   = sphere(0.84, segs=14, rings=9)  | scale(1.22, 1.08, 0.50) | move(1.14, -0.14, 2.48) | m_gold_c() | smooth(60)
+puff_l   = sphere(0.76, segs=12, rings=9)  | scale(1.20, 1.10, 0.48) | move(-1.02, 0.28, 2.52) | m_gold_a() | smooth(60)
+puff_hi  = sphere(0.62, segs=12, rings=8)  | scale(1.18, 1.12, 0.48) | move(-0.20, -0.14, 3.74) | m_gold_b() | smooth(60)

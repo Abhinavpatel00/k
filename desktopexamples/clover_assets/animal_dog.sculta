@@ -1,0 +1,45 @@
+# Biscuit the Dog Villager (golden shiba/pup, floppy ears, sky bandana, curly tail)
+def m_fur(x)    = x | mat("fur_golden", color=(0.93, 0.68, 0.34), roughness=0.78)
+def m_cream(x)  = x | mat("fur_cream",  color=(0.99, 0.93, 0.80), roughness=0.80)
+def m_ear(x)    = x | mat("ear_brown",  color=(0.66, 0.42, 0.22), roughness=0.78)
+def m_vest(x)   = x | mat("shirt_sky",  color=(0.40, 0.66, 0.90), roughness=0.76)
+def m_band(x)   = x | mat("band_coral", color=(0.92, 0.36, 0.34), roughness=0.70)
+def m_eye(x)    = x | mat("eye_dark",   color=(0.08, 0.07, 0.11), roughness=0.06)
+def m_shine(x)  = x | mat("eye_shine",  color=(1.00, 1.00, 1.00), roughness=0.04)
+def m_blush(x)  = x | mat("blush_pink", color=(1.00, 0.44, 0.54), roughness=0.40)
+
+foot_l = sphere(0.10, segs=12, rings=8) | scale(0.96, 1.28, 0.74) | move(-0.12, -0.04, 0.074) | m_cream() | smooth(50)
+foot_r = sphere(0.10, segs=12, rings=8) | scale(0.96, 1.28, 0.74) | move( 0.12, -0.04, 0.074) | m_cream() | smooth(50)
+torso = revolve([
+    (0.001, 0.14), (0.24, 0.16), (0.28, 0.30), (0.26, 0.48), (0.20, 0.62), (0.001, 0.66)
+], segs=18) | m_vest() | smooth(55)
+arm_l = sphere(0.086, segs=10, rings=8) | scale(0.86, 0.92, 1.52) | rot(0, -28, 0) | move(-0.27, -0.02, 0.46) | m_fur() | smooth(50)
+arm_r = sphere(0.086, segs=10, rings=8) | scale(0.86, 0.92, 1.52) | rot(0,  28, 0) | move( 0.27, -0.02, 0.46) | m_fur() | smooth(50)
+
+# Happy curled wagging tail
+tail = sphere(0.092, segs=12, rings=9) | scale(0.85, 1.25, 1.25) | move(0.0, 0.29, 0.38) | m_cream() | smooth(55)
+
+# Cozy coral bandana around neck
+band_neck = revolve([
+    (0.19, 0.59), (0.25, 0.61), (0.25, 0.67), (0.19, 0.69)
+], segs=18) | m_band() | smooth(50)
+band_tri = cone(0.12, 0.015, 0.16, segs=6) | rot(160, 0, 0) | move(0.0, -0.25, 0.55) | m_band() | flat()
+
+# Cute round dog head + cream snout
+head = sphere(0.305, segs=22, rings=15) | scale(1.06, 1.00, 0.94) | move(0.0, 0.0, 0.93) | m_fur() | smooth(60)
+snout = sphere(0.145, segs=14, rings=10) | scale(1.18, 0.96, 0.78) | move(0.0, -0.265, 0.855) | m_cream() | smooth(55)
+
+# Floppy cozy puppy ears
+ear_l = sphere(0.115, segs=14, rings=10) | scale(0.68, 0.92, 1.72) | rot(10, -28, 0) | move(-0.31, 0.0, 0.96) | m_ear() | smooth(55)
+ear_r = sphere(0.115, segs=14, rings=10) | scale(0.68, 0.92, 1.72) | rot(10,  28, 0) | move( 0.31, 0.0, 0.96) | m_ear() | smooth(55)
+
+# Face (-Y front)
+eye_l = sphere(0.046, segs=10, rings=8) | scale(0.95, 0.55, 1.15) | move(-0.125, -0.285, 0.965) | m_eye() | smooth(55)
+eye_r = sphere(0.046, segs=10, rings=8) | scale(0.95, 0.55, 1.15) | move( 0.125, -0.285, 0.965) | m_eye() | smooth(55)
+shine_l = sphere(0.017, segs=8, rings=6) | move(-0.110, -0.308, 0.990) | m_shine() | smooth(50)
+shine_r = sphere(0.017, segs=8, rings=6) | move( 0.140, -0.308, 0.990) | m_shine() | smooth(50)
+nose = sphere(0.048, segs=10, rings=8) | scale(1.22, 0.88, 0.84) | move(0.0, -0.390, 0.890) | m_eye() | smooth(55)
+brow_l = sphere(0.032, segs=8, rings=6) | scale(1.3, 0.5, 0.7) | move(-0.125, -0.275, 1.05) | m_cream() | smooth(45)
+brow_r = sphere(0.032, segs=8, rings=6) | scale(1.3, 0.5, 0.7) | move( 0.125, -0.275, 1.05) | m_cream() | smooth(45)
+blush_l = sphere(0.046, segs=10, rings=6) | scale(1.30, 0.35, 0.62) | move(-0.20, -0.250, 0.895) | m_blush() | smooth(50)
+blush_r = sphere(0.046, segs=10, rings=6) | scale(1.30, 0.35, 0.62) | move( 0.20, -0.250, 0.895) | m_blush() | smooth(50)

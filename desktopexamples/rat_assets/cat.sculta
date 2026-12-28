@@ -1,0 +1,74 @@
+# Super chonky loaf-style grumpy-cute cat (~1.05m tall, base z=0, front -Y)
+# Main fur materials start with "fur_" so baker sets flags = 1.0 (tintable!)
+def m_fur_body(x) = x | mat("fur_body", color=(0.95, 0.92, 0.88), roughness=0.82)
+def m_fur_head(x) = x | mat("fur_head", color=(0.95, 0.92, 0.88), roughness=0.82)
+def m_fur_ear(x) = x | mat("fur_ear", color=(0.92, 0.88, 0.83), roughness=0.82)
+def m_fur_tail(x) = x | mat("fur_tail", color=(0.95, 0.92, 0.88), roughness=0.84)
+def m_fur_paw(x) = x | mat("fur_paw", color=(0.97, 0.95, 0.92), roughness=0.82)
+
+# Fixed-color accents (flags = 0.0)
+def m_muzzle(x) = x | mat("muzzle_cream", color=(0.99, 0.97, 0.93), roughness=0.78)
+def m_pink(x) = x | mat("ear_pink", color=(0.96, 0.64, 0.70), roughness=0.65)
+def m_nose(x) = x | mat("nose_pink", color=(0.95, 0.44, 0.56), roughness=0.38)
+def m_eye(x) = x | mat("eye_dark", color=(0.07, 0.07, 0.09), roughness=0.10)
+def m_shine(x) = x | mat("eye_shine", color=(0.99, 0.99, 1.00), roughness=0.08)
+def m_brow(x) = x | mat("brow_dark", color=(0.24, 0.20, 0.18), roughness=0.70)
+def m_collar(x) = x | mat("collar_red", color=(0.86, 0.18, 0.20), roughness=0.58)
+def m_bell(x) = x | mat("bell_gold", color=(0.96, 0.78, 0.20), metallic=0.88, roughness=0.22)
+
+# Plump chonky oval loaf body
+body = sphere(0.36, segs=16, rings=12) | scale(1.08, 1.24, 0.92) | move(0, 0.04, 0.36) | m_fur_body() | smooth(50)
+
+# Fluffy cream belly patch facing front (-Y)
+belly_patch = sphere(0.24, segs=12, rings=8) | scale(0.95, 0.62, 0.98) | move(0, -0.275, 0.34) | m_muzzle() | smooth(50)
+
+# Big oversized round chonky head
+head = sphere(0.30, segs=16, rings=12) | scale(1.12, 0.98, 0.92) | move(0, -0.10, 0.76) | m_fur_head() | smooth(50)
+
+# Pointy chunky ears with pink inner triangles
+def ear_out(sx) = extrude2d([(-0.105, -0.02), (0.105, -0.02), (0.0, 0.20)], -0.036, 0.036, plane="xz") | bevel("all", 0.010, segs=1) | rot(8, sx * 16, sx * -8) | move(sx * 0.20, -0.075, 0.96) | m_fur_ear() | smooth(35)
+def ear_in(sx) = extrude2d([(-0.068, 0.00), (0.068, 0.00), (0.0, 0.135)], -0.022, 0.022, plane="xz") | rot(8, sx * 16, sx * -8) | move(sx * 0.20, -0.098, 0.955) | m_pink() | smooth(35)
+
+ear_l = ear_out(-1)
+ear_l_in = ear_in(-1)
+ear_r = ear_out(1)
+ear_r_in = ear_in(1)
+
+# Puffy cream muzzle cheeks
+cheek_l = sphere(0.092, segs=10, rings=7) | scale(1.18, 0.85, 0.88) | move(-0.072, -0.345, 0.695) | m_muzzle() | smooth(50)
+cheek_r = sphere(0.092, segs=10, rings=7) | scale(1.18, 0.85, 0.88) | move(0.072, -0.345, 0.695) | m_muzzle() | smooth(50)
+chin = sphere(0.068, segs=8, rings=6) | scale(1.15, 0.78, 0.70) | move(0, -0.335, 0.642) | m_muzzle() | smooth(50)
+
+# Cute pink triangle nose
+nose = cone(0.044, 0.008, 0.048, segs=3) | rot(90, 180, 0) | scale(1.22, 0.75, 0.88) | move(0, -0.415, 0.735) | m_nose() | smooth(30)
+
+# Expressive grumpy-cute dark eyes + white sparkle + funny slanted brows
+eye_l = sphere(0.046, segs=10, rings=7) | move(-0.125, -0.342, 0.798) | m_eye() | smooth(50)
+eye_r = sphere(0.046, segs=10, rings=7) | move(0.125, -0.342, 0.798) | m_eye() | smooth(50)
+shine_l = sphere(0.015, segs=6, rings=5) | move(-0.112, -0.382, 0.816) | m_shine() | smooth(50)
+shine_r = sphere(0.015, segs=6, rings=5) | move(0.138, -0.382, 0.816) | m_shine() | smooth(50)
+brow_l = box(0.105, 0.032, 0.026) | bevel("all", 0.008, segs=1) | rot(0, 22, -10) | move(-0.128, -0.352, 0.858) | m_brow() | smooth(35)
+brow_r = box(0.105, 0.032, 0.026) | bevel("all", 0.008, segs=1) | rot(0, -22, 10) | move(0.128, -0.352, 0.858) | m_brow() | smooth(35)
+
+# 4 chunky stubby paws firmly seated on z=0
+def paw(x, y) = sphere(0.095, segs=10, rings=7) | scale(0.95, 1.18, 0.76) | move(x, y, 0.068) | m_fur_paw() | smooth(45)
+
+paw_fl = paw(-0.18, -0.22)
+paw_fr = paw(0.18, -0.22)
+paw_bl = paw(-0.20, 0.24)
+paw_br = paw(0.20, 0.24)
+
+# Upright curved fluffy tail
+tail_path = bezier([
+    (0.0, 0.42, 0.30),
+    (0.0, 0.62, 0.42),
+    (0.02, 0.64, 0.68),
+    (0.06, 0.56, 0.88),
+    (0.09, 0.47, 0.94)
+], segs=12)
+tail = sweep(circle2d(0.072, segs=10), tail_path, scales=[0.85, 1.0, 1.15, 1.08, 0.65], cap="round") | m_fur_tail() | smooth(50)
+
+# Red collar + shiny golden bell
+collar = torus(0.245, 0.036, segs=16, rings=8) | rot(8, 0, 0) | move(0, -0.07, 0.575) | m_collar() | smooth(45)
+bell = sphere(0.056, segs=10, rings=8) | move(0, -0.325, 0.518) | m_bell() | smooth(50)
+bell_seam = torus(0.052, 0.008, segs=12, rings=5) | rot(8, 0, 0) | move(0, -0.325, 0.512) | m_collar() | smooth(35)

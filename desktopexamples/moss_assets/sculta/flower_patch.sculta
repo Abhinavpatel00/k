@@ -1,0 +1,30 @@
+# Mossglade — Wildflower Tuft Patch
+units("m")
+
+def m_stem(_m)   = mat(_m, "stem",   color=(0.28, 0.52, 0.22), roughness=0.80)
+def m_petal1(_m) = mat(_m, "petal1", color=(0.98, 0.90, 0.52), roughness=0.65)
+def m_petal2(_m) = mat(_m, "petal2", color=(0.94, 0.56, 0.66), roughness=0.65)
+def m_petal3(_m) = mat(_m, "petal3", color=(0.64, 0.62, 0.94), roughness=0.65)
+
+tufts = (
+    [cone(0.09, 0.015, 0.34, segs=5, z0=0.0) | rot(10, 8, 0) | move(0.0, 0.0, 0.0),
+     cone(0.08, 0.015, 0.28, segs=5, z0=0.0) | rot(-14, 12, 0) | move(0.16, 0.08, 0.0),
+     cone(0.08, 0.015, 0.30, segs=5, z0=0.0) | rot(12, -16, 0) | move(-0.15, 0.10, 0.0),
+     cone(0.07, 0.015, 0.25, segs=5, z0=0.0) | rot(-10, -10, 0) | move(-0.08, -0.14, 0.0),
+     cone(0.07, 0.015, 0.26, segs=5, z0=0.0) | rot(14, 6, 0) | move(0.12, -0.12, 0.0)]
+    | m_stem()
+)
+bloom_y = (
+    [icosphere(0.08, subdiv=1) | scale(1.2, 1.2, 0.55) | move(0.04, -0.04, 0.33),
+     icosphere(0.065, subdiv=1) | scale(1.2, 1.2, 0.55) | move(0.18, -0.16, 0.25)]
+    | m_petal1()
+)
+bloom_p = (
+    [icosphere(0.075, subdiv=1) | scale(1.2, 1.2, 0.55) | move(0.22, 0.12, 0.27),
+     icosphere(0.062, subdiv=1) | scale(1.2, 1.2, 0.55) | move(-0.12, -0.18, 0.24)]
+    | m_petal2()
+)
+bloom_l = (
+    [icosphere(0.072, subdiv=1) | scale(1.15, 1.15, 0.65) | move(-0.20, 0.14, 0.29)]
+    | m_petal3()
+)

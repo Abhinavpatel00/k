@@ -1,0 +1,62 @@
+# Chunky comedic toy cheese-blaster (~0.55m long, pointing -Y)
+def m_orange(x) = x | mat("blaster_orange", color=(0.98, 0.42, 0.12), roughness=0.38)
+def m_teal(x) = x | mat("blaster_teal", color=(0.14, 0.68, 0.72), roughness=0.42)
+def m_cheese(x) = x | mat("blaster_cheese", color=(0.99, 0.80, 0.16), roughness=0.68)
+def m_hole(x) = x | mat("blaster_cheese_hole", color=(0.82, 0.56, 0.06), roughness=0.78)
+def m_brass(x) = x | mat("blaster_brass", color=(0.88, 0.68, 0.24), metallic=0.82, roughness=0.28)
+def m_grip(x) = x | mat("blaster_grip", color=(0.18, 0.22, 0.28), roughness=0.72)
+def m_emit(x) = x | mat("blaster_emitter", color=(1.00, 0.94, 0.36), emissive=(1.00, 0.85, 0.18), roughness=0.15)
+
+# Main chunky orange receiver body (extruded side profile on YZ plane, pointing -Y)
+_body_prof = fillet2d([
+    (-0.18, 0.03), (0.14, 0.03), (0.18, 0.08),
+    (0.18, 0.18), (0.12, 0.22), (-0.16, 0.21), (-0.21, 0.14)
+], r=0.032, segs=3)
+body = extrude2d(_body_prof, -0.072, 0.072, plane="yz") | bevel("all", 0.008, segs=1) | m_orange() | smooth(42)
+
+# Teal chunky side trim rails
+trim_l = box(0.028, 0.22, 0.048) | bevel("all", 0.008, segs=1) | move(-0.072, 0.01, 0.13) | m_teal() | smooth(35)
+trim_r = box(0.028, 0.22, 0.048) | bevel("all", 0.008, segs=1) | move(0.072, 0.01, 0.13) | m_teal() | smooth(35)
+
+# Rear teal pressure bumper cap
+rear_cap = sphere(0.078, segs=12, rings=8) | scale(0.95, 0.72, 0.92) | move(0, 0.175, 0.125) | m_teal() | smooth(45)
+rear_knob = cyl(0.030, 0.055, segs=10, axis="y") | move(0, 0.22, 0.125) | m_brass() | smooth(45)
+
+# Top mounting saddle + giant comedic Swiss-cheese drum magazine
+saddle = box(0.075, 0.095, 0.055) | bevel("all", 0.01, segs=1) | move(0, -0.01, 0.215) | m_teal() | smooth(35)
+drum = cyl(0.118, 0.105, segs=16, axis="x") | move(0, -0.01, 0.305) | m_cheese() | smooth(45)
+drum_rim_l = torus(0.118, 0.014, segs=16, rings=6) | rot(0, 90, 0) | move(-0.052, -0.01, 0.305) | m_orange() | smooth(45)
+drum_rim_r = torus(0.118, 0.014, segs=16, rings=6) | rot(0, 90, 0) | move(0.052, -0.01, 0.305) | m_orange() | smooth(45)
+drum_axle = cyl(0.028, 0.132, segs=10, axis="x") | move(0, -0.01, 0.305) | m_brass() | smooth(45)
+
+# Flush/slightly inset cheese hole dots (clean low-poly toy look)
+_h1 = sphere(0.024, segs=8, rings=6) | scale(0.32, 1.0, 1.0) | move(-0.052, -0.068, 0.345)
+_h2 = sphere(0.019, segs=8, rings=6) | scale(0.32, 1.0, 1.0) | move(-0.052, 0.048, 0.338)
+_h3 = sphere(0.021, segs=8, rings=6) | scale(0.32, 1.0, 1.0) | move(-0.052, 0.032, 0.252)
+_h4 = sphere(0.026, segs=8, rings=6) | scale(0.32, 1.0, 1.0) | move(0.052, -0.062, 0.270)
+_h5 = sphere(0.020, segs=8, rings=6) | scale(0.32, 1.0, 1.0) | move(0.052, 0.042, 0.352)
+_h6 = sphere(0.017, segs=8, rings=6) | scale(0.32, 1.0, 1.0) | move(0.052, -0.020, 0.372)
+_h7 = sphere(0.024, segs=8, rings=6) | scale(1.0, 0.35, 1.0) | move(0.005, -0.125, 0.320)
+_h8 = sphere(0.022, segs=8, rings=6) | scale(1.0, 0.35, 1.0) | move(-0.008, 0.105, 0.310)
+drum_holes = union([_h1, _h2, _h3, _h4, _h5, _h6, _h7, _h8]) | m_hole() | smooth(45)
+
+# Flared brass nozzle funnel pointing forward (-Y)
+barrel_neck = cyl(0.054, 0.095, segs=12, axis="y") | move(0, -0.205, 0.125) | m_teal() | smooth(45)
+barrel_ring = torus(0.060, 0.016, segs=14, rings=6) | rot(90, 0, 0) | move(0, -0.242, 0.125) | m_brass() | smooth(45)
+nozzle = revolve([
+    (0.050, 0.00), (0.066, 0.05), (0.105, 0.12),
+    (0.112, 0.14), (0.094, 0.145), (0.046, 0.05), (0.00, 0.05)
+], segs=14) | rot(90, 0, 0) | move(0, -0.235, 0.125) | m_brass() | smooth(45)
+
+# Glowing yellow emitter bulb inside nozzle mouth
+emitter = sphere(0.056, segs=12, rings=8) | scale(1.0, 0.85, 1.0) | move(0, -0.345, 0.125) | m_emit() | smooth(50)
+
+# Cozy ergonomic grip handle + trigger guard + chunky trigger
+grip = extrude2d(fillet2d([
+    (-0.032, 0.0), (0.040, 0.0), (0.065, -0.155), (-0.006, -0.165)
+], r=0.016, segs=2), -0.034, 0.034, plane="yz") | move(0, 0.045, 0.045) | m_grip() | smooth(35)
+grip_cap = box(0.078, 0.088, 0.026) | bevel("all", 0.008, segs=1) | move(0, 0.078, -0.118) | m_teal() | smooth(35)
+trigger_guard = sweep(circle2d(0.010, segs=6), bezier([
+    (0, -0.055, 0.04), (0, -0.055, -0.028), (0, 0.025, -0.025)
+], segs=6), cap="round") | m_teal() | smooth(40)
+trigger = box(0.020, 0.026, 0.048) | rot(18, 0, 0) | move(0, -0.018, 0.018) | m_orange() | smooth(30)

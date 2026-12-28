@@ -1,0 +1,11 @@
+# Stylized layered cedar / pine tree for varied Ghibli valley silhouettes
+def m_bark(x) = x | mat("bark_warm",  color=(0.42, 0.28, 0.20), roughness=0.88)
+def m_p1(x)   = x | mat("leaf_pine1", color=(0.16, 0.48, 0.32), roughness=0.72)
+def m_p2(x)   = x | mat("leaf_pine2", color=(0.24, 0.60, 0.36), roughness=0.68)
+def m_p3(x)   = x | mat("leaf_pine3", color=(0.38, 0.74, 0.38), roughness=0.64)
+
+trunk = cone(0.46, 0.18, 2.2, segs=10) | move(0, 0, 1.1) | m_bark() | smooth(35)
+tier1 = cone(1.95, 0.45, 2.15, segs=9) | rot(0, 0, 12) | move(0, 0, 2.45) | m_p1() | flat()
+tier2 = cone(1.52, 0.32, 1.95, segs=9) | rot(0, 0, 32) | move(0, 0, 3.85) | m_p2() | flat()
+tier3 = cone(1.08, 0.18, 1.75, segs=9) | rot(0, 0, 52) | move(0, 0, 5.15) | m_p2() | flat()
+tier4 = cone(0.62, 0.03, 1.35, segs=9) | rot(0, 0, 72) | move(0, 0, 6.20) | m_p3() | flat()

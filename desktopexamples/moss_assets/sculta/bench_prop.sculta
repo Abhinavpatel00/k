@@ -1,0 +1,21 @@
+# Mossglade — Storybook Timber Garden Bench
+units("m")
+
+def m_stone(_m) = mat(_m, "stone", color=(0.73, 0.69, 0.62), roughness=0.90)
+def m_wood(_m)  = mat(_m, "wood",  color=(0.48, 0.31, 0.18), roughness=0.78)
+
+legs = (
+    box(0.16, 0.44, 0.42, at=(-0.56, 0.0, 0.21))
+    | add(box(0.16, 0.44, 0.42, at=(0.56, 0.0, 0.21)))
+    | m_stone()
+)
+seat = (
+    box(1.48, 0.50, 0.09, at=(0.0, 0.0, 0.46))
+    | bevel(top_rim, 0.02, segs=1)
+    | add(box(1.42, 0.08, 0.30, at=(0.0, -0.22, 0.72)))
+    | add(box(0.08, 0.09, 0.36, at=(-0.56, -0.22, 0.62)))
+    | add(box(0.08, 0.09, 0.36, at=(0.56, -0.22, 0.62)))
+    | m_wood()
+)
+
+assert grounded(legs, 0.0, 1e-3), "bench grounded"

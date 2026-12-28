@@ -1,0 +1,49 @@
+# Adorable tiny toy wind-up mouse (~0.55m long, base z=0, facing -Y)
+def m_cream(x) = x | mat("decoy_cream", color=(0.96, 0.92, 0.82), roughness=0.46)
+def m_mint(x) = x | mat("decoy_mint", color=(0.50, 0.84, 0.74), roughness=0.48)
+def m_pink(x) = x | mat("decoy_pink", color=(0.96, 0.56, 0.64), roughness=0.45)
+def m_dark(x) = x | mat("decoy_dark", color=(0.12, 0.12, 0.16), roughness=0.22)
+def m_brass(x) = x | mat("decoy_brass", color=(0.96, 0.76, 0.24), metallic=0.86, roughness=0.24)
+
+# Plump cream toy mouse body profile (revolved along Z then laid flat facing -Y)
+body = revolve([
+    (0.00, 0.22), (0.09, 0.20), (0.145, 0.13), (0.160, 0.03),
+    (0.148, -0.08), (0.112, -0.17), (0.062, -0.235), (0.00, -0.26)
+], segs=16) | rot(90, 0, 0) | scale(1.0, 1.0, 0.86) | move(0, 0.0, 0.145) | m_cream() | smooth(50)
+
+# Cute mint painted belly/collar stripe around middle
+belly_band = torus(0.148, 0.022, segs=18, rings=6) | rot(90, 0, 0) | scale(1.0, 1.0, 0.86) | move(0, 0.04, 0.145) | m_mint() | smooth(45)
+
+# Two chunky dark little painted base wheels/skids grounded at z=0
+wheel_l = cyl(0.042, 0.036, segs=12, axis="x") | move(-0.105, 0.02, 0.042) | m_dark() | smooth(40)
+wheel_r = cyl(0.042, 0.036, segs=12, axis="x") | move(0.105, 0.02, 0.042) | m_dark() | smooth(40)
+
+# Cute pink button nose at front tip (-Y)
+nose = sphere(0.034, segs=8, rings=6) | move(0, -0.258, 0.145) | m_pink() | smooth(45)
+
+# Tiny dark glossy painted eyes
+eye_l = sphere(0.024, segs=8, rings=6) | move(-0.072, -0.168, 0.202) | m_dark() | smooth(45)
+eye_r = sphere(0.024, segs=8, rings=6) | move(0.072, -0.168, 0.202) | m_dark() | smooth(45)
+
+# Big cute round ears (mint/cream outer rim + pink inner face)
+def ear_out(sx) = cyl(0.074, 0.028, segs=12, axis="y") | rot(-14, sx * 20, sx * -18) | move(sx * 0.102, -0.075, 0.285) | m_mint() | smooth(45)
+def ear_in(sx) = cyl(0.052, 0.022, segs=10, axis="y") | rot(-14, sx * 20, sx * -18) | move(sx * 0.100, -0.088, 0.282) | m_pink() | smooth(45)
+
+ear_out_l = ear_out(-1)
+ear_out_r = ear_out(1)
+ear_in_l = ear_in(-1)
+ear_in_r = ear_in(1)
+
+# Classic brass wind-up key sticking boldly out of the mouse's back
+key_stem = cyl(0.020, 0.15, segs=8) | rot(-12, 0, 0) | move(0, 0.055, 0.305) | m_brass() | smooth(35)
+key_collar = cyl(0.034, 0.024, segs=10) | rot(-12, 0, 0) | move(0, 0.042, 0.258) | m_brass() | smooth(35)
+key_loop_l = torus(0.048, 0.015, segs=14, rings=6) | rot(90, 0, 0) | rot(-12, 0, 0) | move(-0.046, 0.074, 0.402) | m_brass() | smooth(45)
+key_loop_r = torus(0.048, 0.015, segs=14, rings=6) | rot(90, 0, 0) | rot(-12, 0, 0) | move(0.046, 0.074, 0.402) | m_brass() | smooth(45)
+
+# Cute stubby curled pink tail at rear (+Y)
+tail_path = bezier([
+    (0.0, 0.20, 0.12),
+    (0.04, 0.26, 0.10),
+    (-0.02, 0.29, 0.15)
+], segs=8)
+tail = sweep(circle2d(0.016, segs=6), tail_path, scale_end=0.55, cap="round_tip") | m_pink() | smooth(45)

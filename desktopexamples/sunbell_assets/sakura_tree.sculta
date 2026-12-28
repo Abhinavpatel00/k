@@ -1,0 +1,22 @@
+# Stylized Sakura Blossom Bonsai Tree (canopies prefixed leaf_ for wind sway)
+def m_bark(x)    = x | mat("bark_dark",      color=(0.32, 0.22, 0.19), roughness=0.86)
+def m_pink_a(x)  = x | mat("leaf_sakura_a",  color=(0.98, 0.66, 0.76), roughness=0.72)
+def m_pink_b(x)  = x | mat("leaf_sakura_b",  color=(1.00, 0.80, 0.86), roughness=0.70)
+def m_pink_c(x)  = x | mat("leaf_sakura_c",  color=(0.92, 0.48, 0.64), roughness=0.74)
+
+# Curved sculpted bonsai trunk + flared roots
+root_a = sphere(0.32, segs=10, rings=7) | scale(1.6, 0.8, 0.45) | rot(0, 0, 20) | move(-0.22, 0.0, 0.08) | m_bark() | smooth(45)
+root_b = sphere(0.28, segs=10, rings=7) | scale(1.4, 0.8, 0.45) | rot(0, 0, -45) | move(0.20, 0.16, 0.07) | m_bark() | smooth(45)
+trunk_1 = cone(0.34, 0.24, 1.45, segs=12) | rot(8, 14, 0) | move(0.10, 0.06, 0.68) | m_bark() | smooth(45)
+trunk_2 = cone(0.24, 0.15, 1.55, segs=12) | rot(-6, -18, 0) | move(-0.08, -0.02, 1.92) | m_bark() | smooth(45)
+branch_l = cone(0.16, 0.09, 1.35, segs=10) | rot(10, -52, 0) | move(-0.72, 0.10, 2.24) | m_bark() | smooth(40)
+branch_r = cone(0.14, 0.08, 1.25, segs=10) | rot(-14, 48, 0) | move(0.58, -0.18, 2.48) | m_bark() | smooth(40)
+
+# Layered fluffy cloud-puff blossom canopies
+can_main = sphere(1.22, segs=16, rings=11) | scale(1.28, 1.15, 0.62) | move(0.0, 0.0, 3.32) | m_pink_a() | smooth(60)
+can_top  = sphere(0.86, segs=14, rings=10) | scale(1.18, 1.10, 0.58) | move(0.18, -0.12, 3.86) | m_pink_b() | smooth(60)
+can_l    = sphere(0.92, segs=14, rings=10) | scale(1.22, 1.05, 0.55) | move(-1.18, 0.22, 2.68) | m_pink_c() | smooth(60)
+can_l2   = sphere(0.64, segs=12, rings=8)  | scale(1.15, 1.08, 0.52) | move(-1.38, 0.14, 2.98) | m_pink_b() | smooth(60)
+can_r    = sphere(0.84, segs=14, rings=10) | scale(1.18, 1.08, 0.54) | move(1.06, -0.26, 2.86) | m_pink_a() | smooth(60)
+can_r2   = sphere(0.58, segs=12, rings=8)  | scale(1.12, 1.06, 0.50) | move(1.22, -0.18, 3.16) | m_pink_b() | smooth(60)
+can_back = sphere(0.78, segs=12, rings=9)  | scale(1.25, 1.05, 0.52) | move(-0.28, 0.88, 3.06) | m_pink_c() | smooth(60)

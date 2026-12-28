@@ -1,0 +1,25 @@
+# Cozy Vegan Picnic Blanket (coral/cream quilt + teapot + fruit bowl + berries!)
+def m_c1(x)    = x | mat("cloth_cream", color=(0.99, 0.95, 0.86), roughness=0.84)
+def m_c2(x)    = x | mat("cloth_coral", color=(0.92, 0.48, 0.42), roughness=0.82)
+def m_wood(x)  = x | mat("bowl_wood",   color=(0.66, 0.44, 0.24), roughness=0.72)
+def m_tea(x)   = x | mat("teapot_mint", color=(0.48, 0.82, 0.72), roughness=0.28)
+def m_apple(x) = x | mat("fruit_red",   color=(0.92, 0.26, 0.26), roughness=0.40)
+def m_pear(x)  = x | mat("fruit_gold",  color=(0.98, 0.82, 0.26), roughness=0.42)
+
+# Checkered quilt base
+base = box(2.40, 2.00, 0.05) | bevel("top_rim", 0.02, segs=1) | move(0, 0, 0.025) | m_c1() | flat()
+st1  = box(2.42, 0.42, 0.056) | move(0, -0.58, 0.028) | m_c2() | flat()
+st2  = box(2.42, 0.42, 0.056) | move(0,  0.58, 0.028) | m_c2() | flat()
+st3  = box(0.46, 2.02, 0.056) | move(-0.68, 0, 0.028) | m_c2() | flat()
+st4  = box(0.46, 2.02, 0.056) | move( 0.68, 0, 0.028) | m_c2() | flat()
+
+# Cute mint ceramic teapot
+pot = sphere(0.22, segs=14, rings=10) | scale(1.0, 1.0, 0.82) | move(-0.42, -0.10, 0.22) | m_tea() | smooth(55)
+lid = sphere(0.06, segs=10, rings=7) | move(-0.42, -0.10, 0.41) | m_c1() | smooth(50)
+spout = cone(0.06, 0.025, 0.22, segs=8) | rot(0, 58, 0) | move(-0.22, -0.10, 0.27) | m_tea() | smooth(45)
+
+# Wooden fruit bowl with vegan apples & pears
+bowl = revolve([(0.001, 0.06), (0.16, 0.06), (0.29, 0.17), (0.27, 0.22), (0.22, 0.12), (0.001, 0.10)], segs=16) | move(0.38, 0.12, 0.0) | m_wood() | smooth(45)
+f1 = sphere(0.095, segs=10, rings=8) | move(0.32, 0.16, 0.21) | m_apple() | smooth(50)
+f2 = sphere(0.090, segs=10, rings=8) | move(0.48, 0.10, 0.21) | m_pear() | smooth(50)
+f3 = sphere(0.085, segs=10, rings=8) | move(0.34, 0.02, 0.22) | m_apple() | smooth(50)

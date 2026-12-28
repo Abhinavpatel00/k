@@ -1,0 +1,48 @@
+# Sprout the Frog Villager (plump moss-green frog, big top eyes, rosy cheeks, daisy hat!)
+def m_skin(x)   = x | mat("frog_green",  color=(0.40, 0.78, 0.42), roughness=0.52)
+def m_belly(x)  = x | mat("frog_belly",  color=(0.86, 0.96, 0.72), roughness=0.62)
+def m_shirt(x)  = x | mat("shirt_sunny", color=(0.98, 0.80, 0.26), roughness=0.76)
+def m_petal(x)  = x | mat("flower_white",color=(0.99, 0.98, 0.94), roughness=0.58)
+def m_center(x) = x | mat("flower_gold", color=(0.98, 0.76, 0.16), roughness=0.45)
+def m_eye(x)    = x | mat("eye_dark",    color=(0.08, 0.07, 0.11), roughness=0.06)
+def m_shine(x)  = x | mat("eye_shine",   color=(1.00, 1.00, 1.00), roughness=0.04)
+def m_blush(x)  = x | mat("blush_coral", color=(1.00, 0.46, 0.50), roughness=0.40)
+
+foot_l = sphere(0.105, segs=12, rings=8) | scale(1.18, 1.38, 0.55) | move(-0.14, -0.05, 0.058) | m_skin() | smooth(50)
+foot_r = sphere(0.105, segs=12, rings=8) | scale(1.18, 1.38, 0.55) | move( 0.14, -0.05, 0.058) | m_skin() | smooth(50)
+
+# Plump sunny sweater torso
+torso = revolve([
+    (0.001, 0.11), (0.26, 0.13), (0.31, 0.28), (0.28, 0.45), (0.21, 0.58), (0.001, 0.62)
+], segs=20) | m_shirt() | smooth(55)
+belly_dot = sphere(0.18, segs=12, rings=9) | scale(1.0, 0.48, 0.95) | move(0.0, -0.22, 0.34) | m_belly() | smooth(55)
+arm_l = sphere(0.085, segs=10, rings=8) | scale(0.86, 0.90, 1.48) | rot(0, -32, 0) | move(-0.29, -0.02, 0.42) | m_skin() | smooth(50)
+arm_r = sphere(0.085, segs=10, rings=8) | scale(0.86, 0.90, 1.48) | rot(0,  32, 0) | move( 0.29, -0.02, 0.42) | m_skin() | smooth(50)
+
+# Wide happy frog head + belly chin
+head = sphere(0.32, segs=22, rings=15) | scale(1.18, 0.96, 0.80) | move(0.0, 0.0, 0.80) | m_skin() | smooth(60)
+chin = sphere(0.24, segs=16, rings=10) | scale(1.22, 0.92, 0.55) | move(0.0, -0.05, 0.66) | m_belly() | smooth(55)
+
+# Big iconic frog eye bumps on top!
+bump_l = sphere(0.125, segs=14, rings=10) | move(-0.175, -0.08, 1.03) | m_skin() | smooth(55)
+bump_r = sphere(0.125, segs=14, rings=10) | move( 0.175, -0.08, 1.03) | m_skin() | smooth(55)
+eye_l = sphere(0.068, segs=12, rings=8) | scale(0.95, 0.62, 1.05) | move(-0.175, -0.175, 1.03) | m_eye() | smooth(55)
+eye_r = sphere(0.068, segs=12, rings=8) | scale(0.95, 0.62, 1.05) | move( 0.175, -0.175, 1.03) | m_eye() | smooth(55)
+shine_l = sphere(0.024, segs=8, rings=6) | move(-0.155, -0.208, 1.056) | m_shine() | smooth(50)
+shine_r = sphere(0.024, segs=8, rings=6) | move( 0.195, -0.208, 1.056) | m_shine() | smooth(50)
+
+# Tiny daisy perched on head!
+f_ctr = sphere(0.055, segs=10, rings=7) | scale(1.0, 1.0, 0.58) | move(0.0, 0.0, 1.09) | m_center() | smooth(50)
+p0 = sphere(0.048, segs=8, rings=6) | scale(1.25, 0.80, 0.36) | move( 0.088,  0.000, 1.084) | m_petal() | smooth(45)
+p1 = sphere(0.048, segs=8, rings=6) | scale(1.25, 0.80, 0.36) | move(-0.088,  0.000, 1.084) | m_petal() | smooth(45)
+p2 = sphere(0.048, segs=8, rings=6) | scale(0.80, 1.25, 0.36) | move( 0.000,  0.088, 1.084) | m_petal() | smooth(45)
+p3 = sphere(0.048, segs=8, rings=6) | scale(0.80, 1.25, 0.36) | move( 0.000, -0.088, 1.084) | m_petal() | smooth(45)
+p4 = sphere(0.045, segs=8, rings=6) | scale(1.0, 1.0, 0.36) | move( 0.064,  0.064, 1.084) | m_petal() | smooth(45)
+p5 = sphere(0.045, segs=8, rings=6) | scale(1.0, 1.0, 0.36) | move(-0.064,  0.064, 1.084) | m_petal() | smooth(45)
+p6 = sphere(0.045, segs=8, rings=6) | scale(1.0, 1.0, 0.36) | move( 0.064, -0.064, 1.084) | m_petal() | smooth(45)
+p7 = sphere(0.045, segs=8, rings=6) | scale(1.0, 1.0, 0.36) | move(-0.064, -0.064, 1.084) | m_petal() | smooth(45)
+
+# Big rosy cheeks + cute smile dot
+blush_l = sphere(0.068, segs=10, rings=6) | scale(1.30, 0.35, 0.65) | move(-0.24, -0.250, 0.78) | m_blush() | smooth(50)
+blush_r = sphere(0.068, segs=10, rings=6) | scale(1.30, 0.35, 0.65) | move( 0.24, -0.250, 0.78) | m_blush() | smooth(50)
+smile = sphere(0.036, segs=8, rings=6) | scale(1.9, 0.35, 0.50) | move(0.0, -0.305, 0.76) | m_eye() | smooth(45)

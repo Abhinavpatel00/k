@@ -1,0 +1,17 @@
+# Cozy pantry wooden storage crate stack
+def m_c1(x) = x | mat("crate_light", color=(0.76, 0.56, 0.34), roughness=0.72)
+def m_c2(x) = x | mat("crate_dark", color=(0.56, 0.38, 0.22), roughness=0.78)
+def m_ap(x) = x | mat("crate_apple", color=(0.90, 0.30, 0.28), roughness=0.42)
+def m_or(x) = x | mat("crate_orange", color=(0.98, 0.58, 0.18), roughness=0.48)
+
+bot = box(1.18, 0.96, 0.66) | bevel("all", 0.035, segs=1) | move(0, 0, 0.33) | m_c1() | smooth(30)
+bot_b1 = box(1.22, 1.00, 0.10) | bevel("all", 0.02, segs=1) | move(0, 0, 0.12) | m_c2() | smooth(25)
+bot_b2 = box(1.22, 1.00, 0.10) | bevel("all", 0.02, segs=1) | move(0, 0, 0.56) | m_c2() | smooth(25)
+
+top = box(0.84, 0.74, 0.52) | bevel("all", 0.03, segs=1) | rot(0, 0, 14) | move(0.06, -0.02, 0.92) | m_c1() | smooth(30)
+top_b = box(0.88, 0.78, 0.09) | bevel("all", 0.02, segs=1) | rot(0, 0, 14) | move(0.06, -0.02, 1.12) | m_c2() | smooth(25)
+
+# Cute fruit peeking from top crate
+f1 = sphere(0.14, segs=10, rings=7) | move(-0.14, -0.10, 1.24) | m_ap() | smooth(45)
+f2 = sphere(0.13, segs=10, rings=7) | move( 0.14, -0.06, 1.23) | m_or() | smooth(45)
+f3 = sphere(0.13, segs=10, rings=7) | move( 0.02,  0.14, 1.23) | m_ap() | smooth(45)

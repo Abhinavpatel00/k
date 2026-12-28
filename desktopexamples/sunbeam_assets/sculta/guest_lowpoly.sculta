@@ -1,0 +1,38 @@
+# Sunbeam Vale — Charming Low-Poly Stylized Guest
+units("m")
+
+# Primary neutral white coat material so runtime tinting creates varied sunlit outfits!
+def m_coat(_m) = mat(_m, "coat",  color=(0.94, 0.91, 0.86), roughness=0.78)
+def m_skin(_m) = mat(_m, "skin",  color=(0.88, 0.68, 0.54), roughness=0.72)
+def m_hat(_m) = mat(_m, "hat",   color=(0.88, 0.74, 0.48), roughness=0.80)
+def m_scarf(_m) = mat(_m, "scarf", color=(0.82, 0.40, 0.28), roughness=0.82)
+def m_shoe(_m) = mat(_m, "shoe",  color=(0.32, 0.22, 0.16), roughness=0.80)
+def m_bag(_m) = mat(_m, "bag",   color=(0.56, 0.34, 0.20), roughness=0.72)
+
+# Little sturdy shoes grounded at z=0
+shoes = (
+    [box(0.14, 0.20, 0.10, at=(-0.11, 0.02, 0.0), z0=0.0) | bevel(top_rim, 0.03, segs=1),
+     box(0.14, 0.20, 0.10, at=(0.11, 0.02, 0.0), z0=0.0)  | bevel(top_rim, 0.03, segs=1)]
+    | m_shoe()
+)
+
+# Tapered cozy coat body
+body = (
+    revolve([(0.0, 0.08), (0.28, 0.08), (0.31, 0.32), (0.24, 0.64), (0.16, 0.74), (0.0, 0.76)], segs=10)
+    | m_coat()
+)
+
+# Warm woven collar scarf
+scarf = torus(0.18, 0.065, segs=12, rings=8, at=(0.0, 0.0, 0.74)) | m_scarf()
+
+# Friendly rounded head
+head = sphere(0.21, segs=12, rings=8, at=(0.0, 0.0, 0.96)) | m_skin()
+
+# Wide-brimmed woven sun hat
+hat_brim = cyl(0.36, 0.045, segs=12, at=(0.0, 0.0, 1.11)) | m_hat()
+hat_crown = cone(0.21, 0.15, 0.18, segs=12, at=(0.0, 0.0, 1.15)) | m_hat()
+
+# Side leather travel satchel
+satchel = box(0.14, 0.26, 0.24, at=(0.30, -0.02, 0.38)) | bevel(top_rim, 0.03, segs=1) | m_bag()
+
+assert grounded(shoes, 0.0, 1e-3), "guest shoes grounded"

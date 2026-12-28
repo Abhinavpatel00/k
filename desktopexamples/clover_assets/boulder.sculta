@@ -1,0 +1,7 @@
+# Smooth Mossy Garden Boulder
+def m_rock(x) = x | mat("stone_soft", color=(0.60, 0.60, 0.58), roughness=0.88)
+def m_moss(x) = x | mat("moss_top",   color=(0.38, 0.68, 0.36), roughness=0.82)
+
+r1 = icosphere(0.85, subdiv=2) | scale(1.25, 1.05, 0.66) | move(0.0, 0.0, 0.46) | m_rock() | smooth(42)
+r2 = icosphere(0.52, subdiv=2) | scale(1.15, 0.95, 0.62) | move(0.56, -0.22, 0.30) | m_rock() | smooth(42)
+moss = sphere(0.58, segs=12, rings=8) | scale(1.18, 0.98, 0.28) | move(-0.08, 0.04, 0.86) | m_moss() | smooth(45)

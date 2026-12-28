@@ -1,0 +1,10 @@
+# Cute Village Mailbox (coral red box with cream flag)
+def m_wood(x) = x | mat("wood_post",  color=(0.56, 0.36, 0.22), roughness=0.78)
+def m_red(x)  = x | mat("mail_coral", color=(0.90, 0.34, 0.34), roughness=0.45)
+def m_crm(x)  = x | mat("mail_cream", color=(0.98, 0.94, 0.84), roughness=0.55)
+
+post = box(0.16, 0.16, 1.05) | move(0, 0, 0.525) | m_wood() | flat()
+body = box(0.46, 0.72, 0.34) | bevel("top_rim", 0.14, segs=3) | move(0, 0, 1.18) | m_red() | smooth(40)
+door = box(0.40, 0.06, 0.26) | move(0, -0.37, 1.15) | m_crm() | flat()
+flag_arm = box(0.04, 0.06, 0.30) | move(0.26, -0.10, 1.32) | m_crm() | flat()
+flag_top = box(0.04, 0.16, 0.10) | move(0.26, -0.03, 1.44) | m_crm() | flat()

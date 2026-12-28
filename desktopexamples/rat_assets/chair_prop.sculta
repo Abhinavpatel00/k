@@ -1,0 +1,67 @@
+# Chunky cozy miniature wooden kitchen chair (~0.85m wide x 1.55m tall, front -Y)
+def m_wood(x) = x | mat("chair_wood", color=(0.56, 0.36, 0.20), roughness=0.58)
+def m_wood_d(x) = x | mat("chair_wood_dark", color=(0.44, 0.27, 0.14), roughness=0.62)
+def m_cush(x) = x | mat("chair_cushion", color=(0.42, 0.74, 0.66), roughness=0.80)
+
+# Two tapered front legs grounded cleanly at z=0
+leg_fl = cone(0.040, 0.056, 0.66, segs=8) | move(-0.34, -0.32, 0.33) | m_wood() | smooth(35)
+leg_fr = cone(0.040, 0.056, 0.66, segs=8) | move(0.34, -0.32, 0.33) | m_wood() | smooth(35)
+
+# Two continuous curved-back rear legs/stiles grounded cleanly at z=0 rising to z=1.48
+def back_post(sx) = sweep(
+    circle2d(0.048, segs=8),
+    bezier([
+        (sx * 0.34, 0.32, 0.04),
+        (sx * 0.34, 0.31, 0.68),
+        (sx * 0.36, 0.37, 1.12),
+        (sx * 0.37, 0.43, 1.46)
+    ], segs=8),
+    scales=[0.84, 1.04, 0.94, 0.82],
+    cap="round"
+) | m_wood() | smooth(42)
+
+post_bl = back_post(-1)
+post_br = back_post(1)
+
+# Lower sturdy wooden stretcher rails
+rail_front = cyl(0.024, 0.66, segs=7, axis="x") | move(0, -0.32, 0.22) | m_wood_d() | smooth(35)
+rail_back = cyl(0.024, 0.66, segs=7, axis="x") | move(0, 0.315, 0.22) | m_wood_d() | smooth(35)
+rail_left = cyl(0.024, 0.64, segs=7, axis="y") | move(-0.34, 0.0, 0.26) | m_wood_d() | smooth(35)
+rail_right = cyl(0.024, 0.64, segs=7, axis="y") | move(0.34, 0.0, 0.26) | m_wood_d() | smooth(35)
+
+# Wooden apron seat frame
+seat_frame = box(0.80, 0.78, 0.09) | bevel("all", 0.022, segs=1) | move(0, 0.0, 0.655) | m_wood_d() | smooth(35)
+
+# Thick rounded pastel teal/sage seat cushion
+cushion = box(0.84, 0.80, 0.16) | bevel("all", 0.062, segs=2) | move(0, -0.02, 0.755) | m_cush() | smooth(50)
+
+# Curved cozy top crest rail arcing slightly upward at center (top z ~ 1.55m)
+crest_rail = sweep(
+    circle2d(0.052, segs=8),
+    bezier([
+        (-0.38, 0.425, 1.44),
+        (-0.14, 0.465, 1.50),
+        (0.14, 0.465, 1.50),
+        (0.38, 0.425, 1.44)
+    ], segs=8),
+    scales=[0.88, 1.08, 1.08, 0.88],
+    cap="round"
+) | m_wood() | smooth(45)
+
+# Mid horizontal back rail
+mid_rail = sweep(
+    circle2d(0.032, segs=7),
+    bezier([
+        (-0.36, 0.34, 0.94),
+        (0.0, 0.38, 0.95),
+        (0.36, 0.34, 0.94)
+    ], segs=6),
+    cap="round"
+) | m_wood_d() | smooth(40)
+
+# 3 chunky curved vertical backrest slats
+def slat(ox, oy, h=0.52) = box(0.088, 0.036, h) | bevel("all", 0.012, segs=1) | rot(-10, 0, 0) | move(ox, oy, 1.21) | m_wood() | smooth(35)
+
+slat_l = slat(-0.19, 0.405, 0.50)
+slat_c = slat(0.00, 0.422, 0.54)
+slat_r = slat(0.19, 0.405, 0.50)

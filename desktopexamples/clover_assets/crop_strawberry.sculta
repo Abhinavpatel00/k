@@ -1,0 +1,11 @@
+# Ripe Strawberry Bush Crop
+def m_leaf(x) = x | mat("leaf_berry",  color=(0.26, 0.68, 0.34), roughness=0.68)
+def m_red(x)  = x | mat("berry_red",   color=(0.95, 0.20, 0.26), roughness=0.38)
+
+b1 = icosphere(0.32, subdiv=1) | scale(1.25, 1.15, 0.78) | move(0.0, 0.0, 0.26) | m_leaf() | smooth(45)
+b2 = icosphere(0.24, subdiv=1) | scale(1.15, 1.10, 0.72) | move(-0.22, 0.16, 0.22) | m_leaf() | smooth(45)
+b3 = icosphere(0.24, subdiv=1) | scale(1.15, 1.10, 0.72) | move( 0.24, -0.14, 0.22) | m_leaf() | smooth(45)
+s1 = sphere(0.11, segs=10, rings=8) | scale(0.92, 0.92, 1.15) | move(-0.22, -0.26, 0.26) | m_red() | smooth(50)
+s2 = sphere(0.12, segs=10, rings=8) | scale(0.92, 0.92, 1.15) | move( 0.18, -0.25, 0.34) | m_red() | smooth(50)
+s3 = sphere(0.11, segs=10, rings=8) | scale(0.92, 0.92, 1.15) | move( 0.02,  0.26, 0.30) | m_red() | smooth(50)
+s4 = sphere(0.10, segs=10, rings=8) | scale(0.92, 0.92, 1.15) | move( 0.34,  0.10, 0.24) | m_red() | smooth(50)

@@ -1,0 +1,18 @@
+# Sunbeam Vale — Curved Brass Courtyard Lantern Post
+units("m")
+
+def m_stone(_m) = mat(_m, "stone", color=(0.74, 0.69, 0.60), roughness=0.88)
+def m_brass(_m) = mat(_m, "brass", color=(0.34, 0.30, 0.24), metallic=0.72, roughness=0.38)
+def m_glow(_m) = mat(_m, "glow",  color=(1.00, 0.84, 0.46), roughness=0.20, emissive=(1.0, 0.76, 0.30))
+
+base = (
+    cyl(0.22, 0.28, segs=8, z0=0.0)
+    | bevel(top_rim, 0.04, segs=1)
+    | m_stone()
+)
+pole = cyl(0.055, 1.92, segs=8, z0=0.28) | m_brass()
+arm = arc_tube(center=(0.24, 0.0, 2.18), rx=0.24, rz=0.24, start=180, end=0, r=0.04) | m_brass()
+hood = cone(0.22, 0.05, 0.16, segs=6, at=(0.48, 0.0, 2.11)) | m_brass()
+lamp = cyl(0.12, 0.28, segs=6, at=(0.48, 0.0, 1.84)) | m_glow()
+
+assert grounded(base, 0.0, 1e-3), "lantern base grounded"

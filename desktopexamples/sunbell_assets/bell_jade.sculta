@@ -1,0 +1,29 @@
+# Deep Jade Resonance Bell (high-value heavy chime bell)
+def m_jade(x)  = x | mat("bell_jade",  color=(0.16, 0.66, 0.62), metallic=0.62, roughness=0.22)
+def m_gold(x)  = x | mat("bell_gold",  color=(1.00, 0.84, 0.34), metallic=0.90, roughness=0.16)
+def m_teal(x)  = x | mat("jade_dark",  color=(0.10, 0.42, 0.44), roughness=0.35)
+def m_glow(x)  = x | mat("glow_cyan",  color=(0.55, 1.00, 0.92), roughness=0.12, emissive=(0.35, 1.0, 0.88))
+def m_red(x)   = x | mat("cord_coral", color=(0.98, 0.40, 0.32), roughness=0.65)
+
+top_loop = torus(0.13, 0.042, segs=18, rings=8) | rot(90, 0, 0) | move(0.0, 0.0, 1.72) | m_gold() | smooth(55)
+crown = revolve([
+    (0.001, 1.40), (0.34, 1.42), (0.28, 1.54), (0.14, 1.58), (0.001, 1.60)
+], segs=22) | m_gold() | smooth(55)
+
+body = revolve([
+    (0.42, 0.38), (0.64, 0.38), (0.68, 0.46), (0.60, 0.64),
+    (0.56, 0.92), (0.50, 1.20), (0.36, 1.38), (0.001, 1.42)
+], segs=28) | m_jade() | smooth(65)
+
+rim_gold = torus(0.62, 0.048, segs=26, rings=10) | move(0.0, 0.0, 0.44) | m_gold() | smooth(60)
+mid_glow = torus(0.565, 0.042, segs=26, rings=9) | move(0.0, 0.0, 0.88) | m_glow() | smooth(60)
+hi_gold  = torus(0.47, 0.036, segs=24, rings=8) | move(0.0, 0.0, 1.24) | m_gold() | smooth(60)
+
+# Lotus-petal collar bumps
+p0 = sphere(0.09, segs=10, rings=8) | scale(1.1, 0.65, 1.2) | move( 0.0, -0.58, 0.66) | m_gold() | smooth(55)
+p1 = sphere(0.09, segs=10, rings=8) | scale(1.1, 0.65, 1.2) | move( 0.0,  0.58, 0.66) | m_gold() | smooth(55)
+p2 = sphere(0.09, segs=10, rings=8) | scale(0.65, 1.1, 1.2) | move( 0.58,  0.0, 0.66) | m_gold() | smooth(55)
+p3 = sphere(0.09, segs=10, rings=8) | scale(0.65, 1.1, 1.2) | move(-0.58,  0.0, 0.66) | m_gold() | smooth(55)
+
+clapper = sphere(0.17, segs=16, rings=12) | move(0.0, 0.0, 0.28) | m_glow() | smooth(60)
+tassel  = cone(0.13, 0.04, 0.28, segs=12) | rot(180, 0, 0) | move(0.0, 0.0, 0.04) | m_red() | smooth(45)

@@ -1,0 +1,38 @@
+# Cozy Seed & Decor Market Stall (striped coral/cream awning, wood counter, crates, glowing lantern)
+def m_wood(x)  = x | mat("wood_warm",   color=(0.56, 0.36, 0.22), roughness=0.78)
+def m_dark(x)  = x | mat("wood_dark",   color=(0.38, 0.24, 0.14), roughness=0.80)
+def m_coral(x) = x | mat("awn_coral",   color=(0.92, 0.44, 0.38), roughness=0.70)
+def m_cream(x) = x | mat("awn_cream",   color=(0.99, 0.95, 0.86), roughness=0.74)
+def m_sage(x)  = x | mat("crate_sage",  color=(0.44, 0.70, 0.46), roughness=0.76)
+def m_glow(x)  = x | mat("glow_lamp",   color=(1.00, 0.88, 0.48), roughness=0.20, emissive=(1.0, 0.75, 0.28))
+def m_apple(x) = x | mat("veg_carrot",  color=(0.96, 0.50, 0.18), roughness=0.52)
+def m_pump(x)  = x | mat("veg_pump",    color=(0.94, 0.62, 0.16), roughness=0.56)
+
+# Wooden base counter
+counter = box(3.10, 1.35, 0.96) | bevel("all", 0.04, segs=1) | move(0.0, 0.0, 0.48) | m_wood() | flat()
+top_bar = box(3.32, 1.56, 0.12) | bevel("all", 0.03, segs=1) | move(0.0, 0.0, 1.00) | m_cream() | flat()
+
+# 4 vertical posts (front lower, back higher to match awning tilt)
+post_fl = box(0.16, 0.16, 1.32) | move(-1.46, -0.58, 1.62) | m_dark() | flat()
+post_fr = box(0.16, 0.16, 1.32) | move( 1.46, -0.58, 1.62) | m_dark() | flat()
+post_bl = box(0.16, 0.16, 1.60) | move(-1.46,  0.58, 1.76) | m_dark() | flat()
+post_br = box(0.16, 0.16, 1.60) | move( 1.46,  0.58, 1.76) | m_dark() | flat()
+
+# Striped tilted awning roof (slopes gently down toward -Y front)
+stripe0 = box(0.56, 1.98, 0.14) | bevel("all", 0.03, segs=1) | rot(14, 0, 0) | move(-1.40, 0.0, 2.46) | m_coral() | flat()
+stripe1 = box(0.56, 1.98, 0.14) | bevel("all", 0.03, segs=1) | rot(14, 0, 0) | move(-0.84, 0.0, 2.46) | m_cream() | flat()
+stripe2 = box(0.56, 1.98, 0.14) | bevel("all", 0.03, segs=1) | rot(14, 0, 0) | move(-0.28, 0.0, 2.46) | m_coral() | flat()
+stripe3 = box(0.56, 1.98, 0.14) | bevel("all", 0.03, segs=1) | rot(14, 0, 0) | move( 0.28, 0.0, 2.46) | m_cream() | flat()
+stripe4 = box(0.56, 1.98, 0.14) | bevel("all", 0.03, segs=1) | rot(14, 0, 0) | move( 0.84, 0.0, 2.46) | m_coral() | flat()
+stripe5 = box(0.56, 1.98, 0.14) | bevel("all", 0.03, segs=1) | rot(14, 0, 0) | move( 1.40, 0.0, 2.46) | m_cream() | flat()
+
+# Decorative crates & vegan produce on counter
+crate_l = box(0.68, 0.56, 0.26) | bevel("all", 0.02, segs=1) | move(-0.92, -0.10, 1.18) | m_sage() | flat()
+crate_r = box(0.68, 0.56, 0.26) | bevel("all", 0.02, segs=1) | move( 0.88, -0.10, 1.18) | m_dark() | flat()
+v1 = sphere(0.14, segs=10, rings=8) | move(-1.02, -0.12, 1.38) | m_apple() | smooth(50)
+v2 = sphere(0.13, segs=10, rings=8) | move(-0.78, -0.08, 1.37) | m_apple() | smooth(50)
+v3 = sphere(0.19, segs=12, rings=9) | scale(1.1, 1.1, 0.85) | move(0.88, -0.10, 1.42) | m_pump() | smooth(50)
+
+# Hanging warm glowing lantern
+lamp = sphere(0.16, segs=12, rings=9) | scale(0.95, 0.95, 1.18) | move(1.46, -0.82, 2.02) | m_glow() | smooth(50)
+lamp_cap = cone(0.20, 0.04, 0.12, segs=10) | move(1.46, -0.82, 2.22) | m_dark() | flat()

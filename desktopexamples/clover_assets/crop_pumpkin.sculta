@@ -1,0 +1,9 @@
+# Ripe Cozy Ribbed Pumpkin
+def m_p(x)    = x | mat("pump_orange", color=(0.95, 0.50, 0.14), roughness=0.58)
+def m_stem(x) = x | mat("stem_brown",  color=(0.38, 0.50, 0.22), roughness=0.78)
+
+r0 = sphere(0.32, segs=12, rings=9) | scale(1.0, 0.78, 0.80) | move( 0.00,  0.12, 0.25) | m_p() | smooth(50)
+r1 = sphere(0.32, segs=12, rings=9) | scale(1.0, 0.78, 0.80) | move( 0.00, -0.12, 0.25) | m_p() | smooth(50)
+r2 = sphere(0.32, segs=12, rings=9) | scale(0.78, 1.0, 0.80) | move( 0.12,  0.00, 0.25) | m_p() | smooth(50)
+r3 = sphere(0.32, segs=12, rings=9) | scale(0.78, 1.0, 0.80) | move(-0.12,  0.00, 0.25) | m_p() | smooth(50)
+stem = cone(0.08, 0.04, 0.28, segs=8) | rot(10, -14, 0) | move(0.0, 0.0, 0.56) | m_stem() | smooth(40)

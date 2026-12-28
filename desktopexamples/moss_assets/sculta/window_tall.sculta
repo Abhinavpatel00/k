@@ -1,0 +1,49 @@
+# Mossglade — Tall Pointed Gothic Lancet Window with Flower Box
+units("m")
+
+def m_stone(_m) = mat(_m, "stone", color=(0.74, 0.69, 0.60), roughness=0.88)
+def m_wood(_m)  = mat(_m, "wood",  color=(0.30, 0.20, 0.13), roughness=0.78)
+def m_pot(_m)   = mat(_m, "pot",   color=(0.60, 0.28, 0.19), roughness=0.80)
+def m_leaf(_m)  = mat(_m, "leaf",  color=(0.18, 0.42, 0.16), roughness=0.82)
+def m_bloom(_m) = mat(_m, "bloom", color=(0.76, 0.56, 0.94), roughness=0.68)
+def m_glass(_m) = mat(_m, "glass", color=(1.00, 0.84, 0.48), roughness=0.18, emissive=(1.0, 0.74, 0.28))
+
+sill = box(0.76, 0.32, 0.11, at=(0.0, 0.0, 0.0)) | bevel(top_rim, 0.02, segs=1) | m_stone()
+frame = (
+    box(0.11, 0.26, 1.04, at=(-0.25, 0.0, 0.56))
+    | add(box(0.11, 0.26, 1.04, at=(0.25, 0.0, 0.56)))
+    | add(extrude2d([(-0.31, 0.0), (-0.28, 0.18), (-0.16, 0.40), (0.0, 0.52), (0.16, 0.40), (0.28, 0.18), (0.31, 0.0), (0.19, 0.0), (0.12, 0.24), (0.0, 0.36), (-0.12, 0.24), (-0.19, 0.0)], -0.13, 0.13, plane="xz") | move(0.0, 0.0, 1.06))
+    | m_stone()
+)
+pane = (
+    box(0.40, 0.12, 1.04, at=(0.0, 0.0, 0.56))
+    | add(extrude2d([(-0.20, 0.0), (-0.13, 0.25), (0.0, 0.38), (0.13, 0.25), (0.20, 0.0)], -0.06, 0.06, plane="xz") | move(0.0, 0.0, 1.06))
+    | m_glass()
+)
+mullion = (
+    box(0.04, 0.19, 1.38, at=(0.0, 0.0, 0.72))
+    | add(box(0.42, 0.19, 0.04, at=(0.0, 0.0, 0.48)))
+    | add(box(0.42, 0.19, 0.04, at=(0.0, 0.0, 0.90)))
+    | m_wood()
+)
+box_pot = (
+    box(0.60, 0.16, 0.16, at=(0.0, 0.17, -0.08))
+    | add(box(0.60, 0.16, 0.16, at=(0.0, -0.17, -0.08)))
+    | m_pot()
+)
+greenery = (
+    [icosphere(0.13, subdiv=1) | scale(1.2, 0.9, 0.7) | move(-0.14, 0.18, 0.04),
+     icosphere(0.13, subdiv=1) | scale(1.2, 0.9, 0.7) | move( 0.14, 0.18, 0.04),
+     icosphere(0.13, subdiv=1) | scale(1.2, 0.9, 0.7) | move(-0.14,-0.18, 0.04),
+     icosphere(0.13, subdiv=1) | scale(1.2, 0.9, 0.7) | move( 0.14,-0.18, 0.04)]
+    | m_leaf()
+)
+lavender = (
+    [icosphere(0.06, subdiv=1) | move(-0.16, 0.22, 0.10),
+     icosphere(0.06, subdiv=1) | move( 0.00, 0.23, 0.11),
+     icosphere(0.06, subdiv=1) | move( 0.16, 0.22, 0.10),
+     icosphere(0.06, subdiv=1) | move(-0.16,-0.22, 0.10),
+     icosphere(0.06, subdiv=1) | move( 0.00,-0.23, 0.11),
+     icosphere(0.06, subdiv=1) | move( 0.16,-0.22, 0.10)]
+    | m_bloom()
+)

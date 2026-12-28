@@ -1,0 +1,6 @@
+# Plush cozy donut cat bed (for napping Loaf cats!)
+def m_rim(x) = x | mat("bed_rim", color=(0.86, 0.52, 0.62), roughness=0.88)
+def m_pad(x) = x | mat("bed_pad", color=(0.98, 0.90, 0.80), roughness=0.92)
+
+pad = cyl(0.76, 0.18, segs=16) | move(0, 0, 0.09) | m_pad() | smooth(45)
+rim = torus(0.70, 0.21, segs=16, rings=9) | move(0, 0, 0.21) | m_rim() | smooth(50)

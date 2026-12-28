@@ -1,0 +1,18 @@
+# Sculpted Ghibli Meadow Wildflower Trio (daisies & rosy cosmos!)
+def m_stem(x)   = x | mat("leaf_stem",    color=(0.28, 0.70, 0.34), roughness=0.65)
+def m_white(x)  = x | mat("petal_cream",  color=(1.00, 0.98, 0.92), roughness=0.45)
+def m_pink(x)   = x | mat("petal_rose",   color=(1.00, 0.62, 0.78), roughness=0.42)
+def m_gold(x)   = x | mat("flower_gold",  color=(1.00, 0.84, 0.26), roughness=0.35)
+
+def bloom(cx, cy, h, mname, cr, cg, cb, tilt) = union([
+    cyl(0.022, h, segs=6) | move(cx, cy, h * 0.5) | m_stem() | smooth(30),
+    sphere(0.068, segs=8, rings=6) | scale(1, 1, 0.62) | move(cx, cy, h + 0.01) | m_gold() | smooth(45),
+    union([
+        sphere(0.072, segs=8, rings=5) | scale(1.6, 0.65, 0.24) | rot(tilt, 18, i * 72) | move(cx + 0.12*cos(i*72*pi/180), cy + 0.12*sin(i*72*pi/180), h + 0.02)
+        for i in range(5)
+    ]) | mat(mname, color=(cr, cg, cb), roughness=0.42) | smooth(45)
+])
+
+f1 = bloom(0.0, 0.0, 0.42, "petal_cream", 1.00, 0.98, 0.92, 6)
+f2 = bloom(0.24, 0.14, 0.34, "petal_rose", 1.00, 0.62, 0.78, -8)
+f3 = bloom(-0.22, 0.10, 0.30, "petal_sky", 0.74, 0.84, 1.00, 5)

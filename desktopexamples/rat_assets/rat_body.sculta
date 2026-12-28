@@ -1,0 +1,16 @@
+# Articulated rat body + belly + red bandana (origin at ground center 0,0,0; front -Y -> +Z)
+def m_fur(x) = x | mat("rat_fur", color=(0.56, 0.56, 0.62), roughness=0.82)
+def m_belly(x) = x | mat("rat_belly", color=(0.88, 0.86, 0.84), roughness=0.85)
+def m_bandana(x) = x | mat("rat_bandana", color=(0.86, 0.16, 0.18), roughness=0.68)
+def m_trim(x) = x | mat("rat_bandana_trim", color=(0.98, 0.84, 0.28), roughness=0.60)
+
+body = revolve([
+    (0.00, 0.04), (0.14, 0.05), (0.21, 0.12), (0.23, 0.22),
+    (0.21, 0.33), (0.16, 0.42), (0.11, 0.46), (0.00, 0.47)
+], segs=14) | scale(1.02, 0.98, 1.0) | move(0, 0.02, 0) | m_fur() | smooth(50)
+
+belly = sphere(0.16, segs=12, rings=8) | scale(0.95, 0.62, 1.15) | move(0, -0.135, 0.22) | m_belly() | smooth(50)
+
+bandana_ring = torus(0.145, 0.032, segs=16, rings=8) | move(0, -0.01, 0.395) | m_bandana() | smooth(45)
+bandana_knot = sphere(0.036, segs=8, rings=6) | scale(1.2, 0.8, 0.9) | move(0, -0.178, 0.382) | m_trim() | smooth(45)
+bandana_flap = extrude2d([(-0.092, 0.06), (0.092, 0.06), (0.0, -0.115)], -0.016, 0.016, plane="xz") | rot(-24, 0, 0) | move(0, -0.196, 0.328) | m_bandana() | smooth(30)

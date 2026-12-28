@@ -1,0 +1,26 @@
+# Mossglade — Stone Village Wishing Well
+units("m")
+
+def m_stone(_m) = mat(_m, "stone", color=(0.74, 0.69, 0.62), roughness=0.90)
+def m_wood(_m)  = mat(_m, "wood",  color=(0.42, 0.28, 0.17), roughness=0.82)
+def m_roof(_m)  = mat(_m, "roof",  color=(0.66, 0.32, 0.24), roughness=0.78)
+def m_water(_m) = mat(_m, "water", color=(0.24, 0.58, 0.68), roughness=0.14)
+
+rim = (
+    revolve([(0.0, 0.0), (0.78, 0.0), (0.76, 0.14), (0.68, 0.18), (0.66, 0.68), (0.74, 0.72), (0.72, 0.82), (0.48, 0.82), (0.48, 0.42), (0.0, 0.42)], segs=12)
+    | m_stone()
+)
+water = cyl(0.49, 0.08, segs=12, z0=0.45) | m_water()
+posts = (
+    box(0.11, 0.11, 1.24, at=(-0.56, 0.0, 1.40))
+    | add(box(0.11, 0.11, 1.24, at=(0.56, 0.0, 1.40)))
+    | add(cyl(0.06, 1.04, segs=8, z0=-0.52) | rot(0, 90, 0) | move(0.0, 0.0, 1.56))
+    | m_wood()
+)
+roof = (
+    extrude2d([(-0.88, 0.0), (0.0, 0.62), (0.88, 0.0), (0.82, -0.10), (0.0, 0.48), (-0.82, -0.10)], -0.64, 0.64, plane="xz")
+    | move(0.0, 0.0, 1.98)
+    | m_roof()
+)
+
+assert grounded(rim, 0.0, 1e-3), "well base grounded"

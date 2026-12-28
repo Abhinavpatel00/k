@@ -1,0 +1,19 @@
+# Fluffy Berry Bush dotted with bright ruby-pink berries
+def m_leaf1(x) = x | mat("bush_deep",  color=(0.20, 0.58, 0.30), roughness=0.72)
+def m_leaf2(x) = x | mat("bush_mid",   color=(0.32, 0.74, 0.36), roughness=0.68)
+def m_berry(x) = x | mat("berry_ruby", color=(0.98, 0.24, 0.44), roughness=0.22, emissive=(0.25, 0.04, 0.08))
+
+b0 = icosphere(0.56, subdiv=2) | scale(1.18, 1.08, 0.80) | move(0, 0, 0.36) | m_leaf1() | smooth(50)
+b1 = icosphere(0.42, subdiv=2) | scale(1.06, 1.08, 0.82) | move(-0.38, 0.14, 0.32) | m_leaf2() | smooth(50)
+b2 = icosphere(0.40, subdiv=2) | scale(1.08, 1.04, 0.78) | move(0.38, -0.12, 0.30) | m_leaf2() | smooth(50)
+b3 = icosphere(0.38, subdiv=2) | scale(1.04, 1.06, 0.82) | move(0.06, 0.32, 0.42) | m_leaf2() | smooth(50)
+
+# Plump berries nestled around the sunny outer surface
+berries = union([
+    sphere(0.072, segs=8, rings=6) | move(
+        (0.52 if i % 2 == 0 else 0.36) * cos(i * 45 * pi / 180),
+        (0.48 if i % 2 == 0 else 0.34) * sin(i * 45 * pi / 180),
+        0.38 + (i % 3) * 0.12
+    ) | m_berry() | smooth(50)
+    for i in range(8)
+])

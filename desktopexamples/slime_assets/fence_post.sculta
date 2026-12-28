@@ -1,0 +1,11 @@
+# Charming Timber Ranch Fence Section (3.0m wide, twin chamfered rails)
+def m_post(x) = x | mat("wood_fence", color=(0.66, 0.46, 0.28), roughness=0.78)
+def m_cap(x)  = x | mat("wood_trim",  color=(0.82, 0.66, 0.46), roughness=0.72)
+
+post_l = box(0.20, 0.20, 1.25) | bevel("all", 0.030, segs=1) | move(-1.45, 0, 0.625) | m_post() | smooth(30)
+post_r = box(0.20, 0.20, 1.25) | bevel("all", 0.030, segs=1) | move( 1.45, 0, 0.625) | m_post() | smooth(30)
+cap_l  = cone(0.16, 0.02, 0.14, segs=4) | rot(0, 0, 45) | move(-1.45, 0, 1.26) | m_cap() | flat()
+cap_r  = cone(0.16, 0.02, 0.14, segs=4) | rot(0, 0, 45) | move( 1.45, 0, 1.26) | m_cap() | flat()
+
+rail_top = box(3.05, 0.09, 0.14) | bevel("all", 0.020, segs=1) | move(0, 0, 0.96) | m_cap() | smooth(30)
+rail_bot = box(3.05, 0.09, 0.14) | bevel("all", 0.020, segs=1) | move(0, 0, 0.48) | m_cap() | smooth(30)

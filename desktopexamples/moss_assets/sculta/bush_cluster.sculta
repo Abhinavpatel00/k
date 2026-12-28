@@ -1,0 +1,26 @@
+# Mossglade — Lush Flowering Garden Shrub Cluster
+units("m")
+
+def m_leaf1(_m) = mat(_m, "leaf1", color=(0.22, 0.44, 0.20), roughness=0.82)
+def m_leaf2(_m) = mat(_m, "leaf2", color=(0.36, 0.58, 0.26), roughness=0.78)
+def m_bloss(_m) = mat(_m, "bloss", color=(0.95, 0.66, 0.72), roughness=0.68)
+
+shrub_lo = (
+    [icosphere(0.46, subdiv=1) | scale(1.18, 1.06, 0.76) | move(0.0, 0.0, 0.26),
+     icosphere(0.34, subdiv=1) | scale(1.12, 1.02, 0.74) | move(0.38, 0.16, 0.20),
+     icosphere(0.30, subdiv=1) | scale(1.08, 1.05, 0.72) | move(-0.34, -0.14, 0.18)]
+    | m_leaf1()
+)
+shrub_hi = (
+    [icosphere(0.32, subdiv=1) | scale(1.10, 1.00, 0.70) | move(0.08, -0.10, 0.44),
+     icosphere(0.24, subdiv=1) | scale(1.06, 1.04, 0.68) | move(-0.22, 0.18, 0.36)]
+    | m_leaf2()
+)
+blossoms = (
+    [icosphere(0.075, subdiv=1) | move(0.18, 0.26, 0.48),
+     icosphere(0.068, subdiv=1) | move(-0.24, -0.16, 0.39),
+     icosphere(0.072, subdiv=1) | move(0.42, 0.02, 0.34),
+     icosphere(0.064, subdiv=1) | move(-0.08, 0.14, 0.58),
+     icosphere(0.062, subdiv=1) | move(0.16, -0.28, 0.40)]
+    | m_bloss()
+)

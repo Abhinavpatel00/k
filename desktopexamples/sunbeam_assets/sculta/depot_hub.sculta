@@ -1,0 +1,38 @@
+# Sunbeam Vale — Octagonal Logistics Splitter Gazebo
+units("m")
+
+def m_stone(_m) = mat(_m, "stone", color=(0.74, 0.69, 0.60), roughness=0.88)
+def m_wood(_m) = mat(_m, "wood",  color=(0.45, 0.29, 0.17), roughness=0.72)
+def m_tile(_m) = mat(_m, "tile",  color=(0.80, 0.42, 0.25), roughness=0.66)
+def m_brass(_m) = mat(_m, "brass", color=(0.88, 0.68, 0.28), metallic=0.84, roughness=0.26)
+
+# Stone octagonal platform base + crossway ramps
+base = cyl(0.92, 0.22, segs=8, z0=0.0) | bevel(top_rim, 0.04, segs=1) | m_stone()
+ramps = (
+    [box(0.96, 1.96, 0.16, z0=0.0),
+     box(1.96, 0.96, 0.16, z0=0.0)]
+    | m_stone()
+)
+
+# 4 timber corner posts supporting pitched sorting canopy
+posts = (
+    [cyl(0.08, 1.05, segs=8, at=(sx * 0.62, sy * 0.62, 0.0), z0=0.20)
+     for sx in [-1, 1] for sy in [-1, 1]]
+    | m_wood()
+)
+
+# Terracotta octagonal canopy roof
+roof = (
+    cyl(1.06, 0.16, segs=8, z0=1.22)
+    | add(cone(0.98, 0.14, 0.48, segs=8, z0=1.38))
+    | m_tile()
+)
+
+# Top brass dispatch bell finial
+bell = (
+    revolve([(0.0, 0.0), (0.19, 0.0), (0.15, 0.12), (0.10, 0.26), (0.04, 0.34), (0.0, 0.38)], segs=10)
+    | move(0.0, 0.0, 1.84)
+    | m_brass()
+)
+
+assert grounded(base, 0.0, 1e-3), "splitter base grounded"

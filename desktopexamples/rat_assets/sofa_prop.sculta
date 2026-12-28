@@ -1,0 +1,37 @@
+# Cozy miniature living-room loveseat/ottoman (~2.4m wide x 1.15m deep x 1.0m tall)
+def m_fabric(x) = x | mat("sofa_teal", color=(0.20, 0.56, 0.58), roughness=0.84)
+def m_cushion(x) = x | mat("sofa_cushion", color=(0.26, 0.66, 0.66), roughness=0.80)
+def m_plum(x) = x | mat("sofa_pillow_plum", color=(0.64, 0.30, 0.52), roughness=0.82)
+def m_gold(x) = x | mat("sofa_pillow_gold", color=(0.94, 0.72, 0.24), roughness=0.78)
+def m_wood(x) = x | mat("sofa_wood", color=(0.46, 0.29, 0.16), roughness=0.62)
+
+# 4 tiny tapered wooden feet grounded at z=0
+def foot(x, y) = cone(0.068, 0.048, 0.15, segs=8) | move(x, y, 0.075) | m_wood() | smooth(35)
+
+foot_fl = foot(-0.96, -0.36)
+foot_fr = foot(0.96, -0.36)
+foot_bl = foot(-0.96, 0.36)
+foot_br = foot(0.96, 0.36)
+
+# Wooden lower skirt frame
+base_frame = box(2.14, 0.96, 0.09) | bevel("all", 0.022, segs=1) | move(0, 0.0, 0.175) | m_wood() | smooth(35)
+
+# Main lower upholstered seat base
+seat_base = box(2.16, 1.00, 0.22) | bevel("all", 0.048, segs=1) | move(0, -0.02, 0.30) | m_fabric() | smooth(45)
+
+# Two plump rounded seat cushions side by side
+cush_l = box(0.90, 0.86, 0.20) | bevel("all", 0.065, segs=2) | move(-0.46, -0.06, 0.45) | m_cushion() | smooth(50)
+cush_r = box(0.90, 0.86, 0.20) | bevel("all", 0.065, segs=2) | move(0.46, -0.06, 0.45) | m_cushion() | smooth(50)
+
+# Chunky cozy backrest leaning gently backward (+Y)
+back_shell = box(2.20, 0.34, 0.72) | bevel("all", 0.085, segs=2) | rot(8, 0, 0) | move(0, 0.34, 0.62) | m_fabric() | smooth(50)
+back_cush_l = box(0.88, 0.24, 0.50) | bevel("all", 0.072, segs=2) | rot(10, 0, 0) | move(-0.46, 0.22, 0.70) | m_cushion() | smooth(50)
+back_cush_r = box(0.88, 0.24, 0.50) | bevel("all", 0.072, segs=2) | rot(10, 0, 0) | move(0.46, 0.22, 0.70) | m_cushion() | smooth(50)
+
+# Two plush rounded rolled armrests
+arm_l = box(0.28, 0.98, 0.48) | bevel("all", 0.085, segs=2) | move(-1.04, -0.01, 0.52) | m_fabric() | smooth(50)
+arm_r = box(0.28, 0.98, 0.48) | bevel("all", 0.085, segs=2) | move(1.04, -0.01, 0.52) | m_fabric() | smooth(50)
+
+# Cute accent throw pillows nestled snugly against cushions & armrests
+pillow_l = sphere(0.22, segs=12, rings=8) | scale(1.05, 0.48, 0.94) | rot(16, -12, -26) | move(-0.68, 0.06, 0.65) | m_plum() | smooth(50)
+pillow_r = sphere(0.20, segs=12, rings=8) | scale(1.02, 0.48, 0.92) | rot(16, 12, 26) | move(0.68, 0.06, 0.64) | m_gold() | smooth(50)

@@ -1,0 +1,16 @@
+# Ranch Upgrade Shrine: mossy stone pedestal + gleaming brass ring & floating crystal
+def m_stone(x) = x | mat("stone_carved", color=(0.74, 0.72, 0.68), roughness=0.78)
+def m_moss(x)  = x | mat("moss_soft",    color=(0.34, 0.72, 0.36), roughness=0.72)
+def m_brass(x) = x | mat("brass_gold",   color=(0.96, 0.78, 0.28), metallic=0.88, roughness=0.22)
+def m_glow(x)  = x | mat("glow_shrine",  color=(0.48, 0.96, 0.92), roughness=0.10, emissive=(0.25, 0.85, 0.82))
+
+step1 = cyl(0.95, 0.22, segs=8) | move(0, 0, 0.11) | m_stone() | flat()
+step2 = cyl(0.68, 0.20, segs=8) | move(0, 0, 0.32) | m_stone() | flat()
+pillar = cyl(0.36, 0.95, segs=8) | move(0, 0, 0.88) | m_stone() | flat()
+cap = cyl(0.52, 0.18, segs=8) | move(0, 0, 1.42) | m_stone() | flat()
+moss = sphere(0.34, segs=10, rings=7) | scale(1.2, 0.9, 0.35) | move(0.36, -0.24, 0.42) | m_moss() | smooth(45)
+
+# Symbolic brass cast-net ring floating above pedestal + diamond crystal
+ring = torus(0.44, 0.048, segs=24, rings=10) | rot(90, 0, 0) | move(0, 0, 2.08) | m_brass() | smooth(50)
+gem_top = cone(0.18, 0.01, 0.26, segs=6) | move(0, 0, 2.21) | m_glow() | flat()
+gem_bot = cone(0.18, 0.01, 0.26, segs=6) | rot(180, 0, 0) | move(0, 0, 1.95) | m_glow() | flat()

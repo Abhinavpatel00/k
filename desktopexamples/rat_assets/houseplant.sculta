@@ -1,0 +1,24 @@
+# Lush tall cozy corner houseplant in ceramic planter
+def m_pot(x)   = x | mat("plant_pot", color=(0.82, 0.44, 0.30), roughness=0.62)
+def m_rim(x)   = x | mat("plant_rim", color=(0.90, 0.52, 0.36), roughness=0.58)
+def m_soil(x)  = x | mat("plant_soil", color=(0.24, 0.16, 0.12), roughness=0.92)
+def m_stem(x)  = x | mat("plant_stem", color=(0.24, 0.50, 0.24), roughness=0.68)
+def m_leaf(x)  = x | mat("plant_leaf", color=(0.30, 0.68, 0.34), roughness=0.55)
+def m_leaf2(x) = x | mat("plant_leaf2", color=(0.44, 0.78, 0.40), roughness=0.55)
+
+pot = cone(0.38, 0.28, 0.62, segs=12) | move(0, 0, 0.31) | m_pot() | smooth(40)
+rim = torus(0.375, 0.058, segs=12, rings=7) | move(0, 0, 0.615) | m_rim() | smooth(40)
+soil = cyl(0.33, 0.07, segs=12) | move(0, 0, 0.615) | m_soil() | smooth(30)
+
+# Chunky stems + broad happy leaves fanning outward
+s1 = cyl(0.032, 0.85, segs=7) | rot(18, 0, 10) | move(0.05, -0.04, 0.96) | m_stem() | smooth(30)
+s2 = cyl(0.030, 0.78, segs=7) | rot(-16, 18, 0) | move(-0.08, 0.05, 0.92) | m_stem() | smooth(30)
+s3 = cyl(0.028, 0.72, segs=7) | rot(10, -24, 0) | move(0.10, 0.08, 0.88) | m_stem() | smooth(30)
+s4 = cyl(0.030, 1.05, segs=7) | rot(-6, 8, 0) | move(-0.02, -0.02, 1.12) | m_stem() | smooth(30)
+
+l1 = sphere(0.28, segs=10, rings=7) | scale(1.25, 0.75, 0.22) | rot(38, 0, 22) | move(0.18, -0.22, 1.32) | m_leaf() | smooth(45)
+l2 = sphere(0.26, segs=10, rings=7) | scale(1.20, 0.72, 0.22) | rot(-32, 28, -20) | move(-0.26, 0.20, 1.24) | m_leaf2() | smooth(45)
+l3 = sphere(0.24, segs=10, rings=7) | scale(1.18, 0.76, 0.22) | rot(26, -38, 12) | move(0.30, 0.22, 1.18) | m_leaf() | smooth(45)
+l4 = sphere(0.28, segs=10, rings=7) | scale(1.30, 0.74, 0.22) | rot(-18, -14, 0) | move(-0.06, -0.04, 1.66) | m_leaf2() | smooth(45)
+l5 = sphere(0.23, segs=10, rings=7) | scale(1.15, 0.70, 0.22) | rot(42, 24, -40) | move(-0.22, -0.26, 1.06) | m_leaf() | smooth(45)
+l6 = sphere(0.22, segs=10, rings=7) | scale(1.15, 0.72, 0.22) | rot(-28, -28, 35) | move(0.18, 0.04, 1.48) | m_leaf2() | smooth(45)

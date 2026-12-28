@@ -1,0 +1,12 @@
+# Tall cozy floor lamp with glowing warm cream shade
+def m_brass(x) = x | mat("lamp_brass", color=(0.82, 0.64, 0.28), roughness=0.30, metallic=0.75)
+def m_shade(x) = x | mat("emissive_lamp", color=(1.0, 0.88, 0.60), roughness=0.80)
+def m_trim(x)  = x | mat("lamp_trim", color=(0.56, 0.34, 0.22), roughness=0.55)
+
+base = cone(0.26, 0.36, 0.10, segs=14) | move(0, 0, 0.05) | m_brass() | smooth(40)
+collar = sphere(0.10, segs=10, rings=7) | move(0, 0, 0.14) | m_brass() | smooth(45)
+pole = cyl(0.040, 1.92, segs=10) | move(0, 0, 1.06) | m_brass() | smooth(35)
+ring_top = torus(0.30, 0.030, segs=14, rings=7) | move(0, 0, 2.26) | m_trim() | smooth(40)
+ring_bot = torus(0.46, 0.034, segs=14, rings=7) | move(0, 0, 1.72) | m_trim() | smooth(40)
+shade = cone(0.30, 0.46, 0.54, segs=14) | move(0, 0, 1.99) | m_shade() | smooth(45)
+finial = sphere(0.065, segs=8, rings=6) | move(0, 0, 2.34) | m_brass() | smooth(45)

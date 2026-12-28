@@ -1,0 +1,8 @@
+# Sparkling faceted Dew-Gem (ranch currency dropped by fed slimes)
+def m_gem(x)  = x | mat("gem_prism", color=(0.50, 0.94, 1.00), roughness=0.08, emissive=(0.25, 0.65, 0.85))
+def m_core(x) = x | mat("glow_core", color=(1.00, 1.00, 1.00), roughness=0.05, emissive=(0.8, 0.95, 1.0))
+
+# Double-ended faceted hexagonal diamond
+top_c = cone(0.26, 0.012, 0.34, segs=6) | move(0, 0, 0.45) | m_gem() | flat()
+bot_c = cone(0.26, 0.012, 0.28, segs=6) | rot(180, 0, 0) | move(0, 0, 0.14) | m_gem() | flat()
+band  = cyl(0.265, 0.05, segs=6) | move(0, 0, 0.28) | m_core() | flat()

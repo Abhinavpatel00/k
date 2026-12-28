@@ -1,0 +1,9 @@
+# Cute tweed detective deerstalker cap (BREED_DETECTIVE cats)
+def m_cap(x)  = x | mat("det_cap", color=(0.56, 0.40, 0.26), roughness=0.78)
+def m_trim(x) = x | mat("det_trim", color=(0.30, 0.20, 0.14), roughness=0.80)
+
+crown = sphere(0.27, segs=12, rings=8) | scale(1.05, 1.18, 0.72) | move(0, 0, 0.12) | m_cap() | smooth(45)
+visor_f = sphere(0.24, segs=10, rings=6) | scale(1.02, 0.92, 0.20) | rot(10, 0, 0) | move(0, -0.26, 0.04) | m_trim() | smooth(40)
+visor_b = sphere(0.20, segs=10, rings=6) | scale(0.95, 0.72, 0.20) | rot(-10, 0, 0) | move(0,  0.26, 0.04) | m_trim() | smooth(40)
+ribbon = torus(0.25, 0.028, segs=12, rings=6) | scale(1.04, 1.14, 1.0) | move(0, 0, 0.06) | m_trim() | smooth(35)
+btn = sphere(0.048, segs=8, rings=6) | move(0, 0, 0.31) | m_trim() | smooth(40)

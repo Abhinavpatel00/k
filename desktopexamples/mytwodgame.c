@@ -1,20 +1,22 @@
 #include "../desktop/mu_platform.h"
 #include "../desktop/mu_vk.h"
+#include "../external/mu_lib/mu/mu_noise_math.h"
+#include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
-#define MAX_SPRITES 1024u
+static const uint32_t kWallPercent = 22u;
 
+static const float kTilePxDefault = 60.0f;
+static const float kTilePxMin     = 36.0f;
+static const float kTilePxMax     = 120.0f;
+static const float kTilePxStep    = 6.0f;
+#define MAX_SPRITES 1024u
+typedef struct World {
+    uint32_t seed;
+} World;
 enum { SHAPE_RECT = 4u };
-typedef struct Vertex {
-    float x, y, pad0, pad1;
-    float r, g, b, a;
-} Vertex;
-typedef struct FrameUbo {
-    float offset[2];
-    float time;
-    float pad;
-} FrameUbo;
 
 typedef struct FrameUboGpu {
     float resolution[2];
@@ -34,14 +36,6 @@ typedef struct SpriteGpu {
 } SpriteGpu;
 static float elapsed = 0.0f;
 
-#define GRID_W 16
-#define GRID_H 10
-
-static const char *kMap[GRID_H] = {
-    "................", "...####...####..", "...#..........#.", "...#..........#.", "...#..........#.",
-    "...######..#####", "........#.......", "..#.....#..###..", "..#####.#....#..", "........#....#..",
-};
-
 static void add_sprite(SpriteGpu *out, uint32_t *count, float x, float y, float hx, float hy, float r, float g, float b,
                        float a, float rot, uint32_t shape) {
     if (*count >= MAX_SPRITES)
@@ -59,52 +53,96 @@ static void add_sprite(SpriteGpu *out, uint32_t *count, float x, float y, float 
     sp->shape       = shape;
     sp->pad[0] = sp->pad[1] = 0.0f;
 }
-static uint32_t emit_board(SpriteGpu *out, float w, float h) {
-    uint32_t n    = 0;
-    float    cell = floorf(fminf(w / (float)GRID_W, h / (float)GRID_H));
-    if (cell < 8.0f)
-        cell = 8.0f;
-    float ox = floorf((w - cell * GRID_W) * 0.5f);
-    float oy = floorf((h - cell * GRID_H) * 0.5f);
 
-    /* Checkerboard floor: one rect per cell. */
-    for (int y = 0; y < GRID_H; ++y) {
-        for (int x = 0; x < GRID_W; ++x) {
-            bool  light = ((x + y) & 1) == 0;
-            float px    = ox + ((float)x + 0.5f) * cell;
-            float py    = oy + ((float)y + 0.5f) * cell;
-            add_sprite(out, &n, px, py, cell * 0.62f, cell * 0.62f, light ? 0.46f : 0.38f, light ? 0.78f : 0.68f,
-                       light ? 0.36f : 0.31f, 1.0f, 0.0f, SHAPE_RECT);
-        }
-    }
+static bool tile_is_wall(const World *world, int gx, int gy) {
+    /* Keep spawn area open: tiles -1..1 around origin. */
+    if (gx >= -1 && gx <= 1 && gy >= -1 && gy <= 1)
+        return false;
 
-    /* Walls: dark outer rect, then green inner rect on top. */
-    for (int y = 0; y < GRID_H; ++y) {
-        for (int x = 0; x < GRID_W; ++x) {
-            if (kMap[y][x] != '#')
+    uint32_t h = mu_noise_hash_2i(gx, gy, world->seed);
+    return (h % 100u) < kWallPercent;
+}
+
+static bool solid_cell(const World *world, int cx, int cy) {
+    return tile_is_wall(world, cx, cy);
+}
+
+static bool collides_walls(const World *world, float x, float y, float r) {
+    int x0 = (int)floorf(x - r), x1 = (int)floorf(x + r);
+    int y0 = (int)floorf(y - r), y1 = (int)floorf(y + r);
+    for (int cy = y0; cy <= y1; ++cy) {
+        for (int cx = x0; cx <= x1; ++cx) {
+            if (!solid_cell(world, cx, cy))
                 continue;
-            float px = ox + ((float)x + 0.5f) * cell;
-            float py = oy + ((float)y + 0.5f) * cell;
-            add_sprite(out, &n, px, py, cell * 0.47f, cell * 0.47f, 0.20f, 0.27f, 0.29f, 1.0f, 0.0f, SHAPE_RECT);
-            add_sprite(out, &n, px, py, cell * 0.28f, cell * 0.28f, 0.40f, 0.70f, 0.33f, 1.0f, 0.0f, SHAPE_RECT);
+
+            /* Closest point on this wall cell to the player's center. */
+            float nx = x<(float)cx ? (float)cx : x>(float)(cx + 1) ? (float)(cx + 1) : x;
+            float ny = y<(float)cy ? (float)cy : y>(float)(cy + 1) ? (float)(cy + 1) : y;
+            float dx = x - nx, dy = y - ny;
+            if (dx * dx + dy * dy < r * r)
+                return true;
         }
     }
-/* Blue player block at cell (1.5, 6.5). */
-    float px = ox + 1.5f * cell;
-    float py = oy + 6.5f * cell;
+    return false;
+}
 
-    add_sprite(out, &n, px, py, cell * 0.36f, cell * 0.36f,
-               0.10f, 0.42f, 0.85f, 1.0f, 0.0f, SHAPE_RECT);
-    add_sprite(out, &n, px, py, cell * 0.25f, cell * 0.25f,
-               0.42f, 0.78f, 0.98f, 1.0f, 0.0f, SHAPE_RECT);
+typedef struct ViewLayout {
+    float win_w, win_h;
+    float cam_x, cam_y; /* camera center in tile units */
+    float tile_px;      /* pixels per tile: zoom */
+} ViewLayout;
+
+static inline float view_px_x(const ViewLayout *v, float world_x) {
+    return (world_x - v->cam_x) * v->tile_px + v->win_w * 0.5f;
+}
+
+static inline float view_px_y(const ViewLayout *v, float world_y) {
+    return (world_y - v->cam_y) * v->tile_px + v->win_h * 0.5f;
+}
+
+static uint32_t emit_board(SpriteGpu *out, const World *world, ViewLayout v, float player_x, float player_y,
+                           float aim_x, float aim_y) {
+    uint32_t n       = 0;
+    float    tile_px = v.tile_px;
+
+    /* Which tile coordinates overlap the viewport? */
+    int min_tx = (int)floorf(v.cam_x - v.win_w * 0.5f / tile_px) - 1;
+    int max_tx = (int)floorf(v.cam_x + v.win_w * 0.5f / tile_px) + 1;
+    int min_ty = (int)floorf(v.cam_y - v.win_h * 0.5f / tile_px) - 1;
+    int max_ty = (int)floorf(v.cam_y + v.win_h * 0.5f / tile_px) + 1;
+
+    for (int ty = min_ty; ty <= max_ty; ++ty) {
+        for (int tx = min_tx; tx <= max_tx; ++tx) {
+            if (!tile_is_wall(world, tx, ty))
+                continue;
+
+            float px = view_px_x(&v, (float)tx + 0.5f);
+            float py = view_px_y(&v, (float)ty + 0.5f);
+            add_sprite(out, &n, px, py, tile_px * 0.47f, tile_px * 0.47f, 0.20f, 0.27f, 0.29f, 1.0f, 0.0f,
+                       SHAPE_RECT);
+            add_sprite(out, &n, px, py, tile_px * 0.28f, tile_px * 0.28f, 0.40f, 0.70f, 0.33f, 1.0f, 0.0f,
+                       SHAPE_RECT);
+        }
+    }
+
+    /* Blue player block. */
+    float px = view_px_x(&v, player_x);
+    float py = view_px_y(&v, player_y);
+    add_sprite(out, &n, px, py, tile_px * 0.36f, tile_px * 0.36f, 0.10f, 0.42f, 0.85f, 1.0f, 0.0f, SHAPE_RECT);
+    add_sprite(out, &n, px, py, tile_px * 0.25f, tile_px * 0.25f, 0.42f, 0.78f, 0.98f, 1.0f, 0.0f, SHAPE_RECT);
 
     /* Two dark eyes. */
-    add_sprite(out, &n, px - cell * 0.10f, py - cell * 0.02f,
-               cell * 0.055f, cell * 0.055f,
-               0.04f, 0.12f, 0.28f, 1.0f, 0.0f, SHAPE_RECT);
-    add_sprite(out, &n, px + cell * 0.10f, py - cell * 0.02f,
-               cell * 0.055f, cell * 0.055f,
-               0.04f, 0.12f, 0.28f, 1.0f, 0.0f, SHAPE_RECT);
+    float perp_x   = -aim_y;
+    float perp_y   = aim_x;
+    float eye_fwd  = tile_px * 0.08f;
+    float eye_side = tile_px * 0.10f;
+
+    for (int side = -1; side <= 1; side += 2) {
+        float ex = px + aim_x * eye_fwd + perp_x * side * eye_side;
+        float ey = py + aim_y * eye_fwd + perp_y * side * eye_side;
+        add_sprite(out, &n, ex, ey, tile_px * 0.055f, tile_px * 0.055f, 0.04f, 0.12f, 0.28f, 1.0f, 0.0f,
+                   SHAPE_RECT);
+    }
 
     return n;
 }
@@ -113,9 +151,9 @@ int main(void) {
     Platform     platform = {0};
     PlatformDesc desc     = {
         .title     = "My First Game",
-.width  = 960,
-.height = 600,
-        .resizable = false,
+        .width     = 960,
+        .height    = 600,
+        .resizable = true,
     };
 
     if (!init_platform(&platform, &desc)) {
@@ -162,13 +200,77 @@ int main(void) {
                                               });
     uint8_t *sprite_base_ptr  = (uint8_t *)buffer_map(&ctx, sprite_buf);
     uint64_t sprite_base_addr = buffer_address(&ctx, sprite_buf);
+    // gameplay
+    World world    = {.seed = 0xC0FFEEu};
+    float player_x = 0.5f; /* tile (0,0) center */
+    float player_y = 0.5f;
+    float tile_px  = kTilePxDefault;
+
     while (poll_platform(&platform)) {
         /* input and rendering come next */
 
         if (mu_input_key_pressed(&platform.input, MU_KEY_ESCAPE))
             break;
-        float     w = (float)(platform.width ? platform.width : 1u);
-        float     h = (float)(platform.height ? platform.height : 1u);
+        float w  = (float)(platform.width ? platform.width : 1u);
+        float h  = (float)(platform.height ? platform.height : 1u);
+        float dt = platform.input.dt;
+        if (dt <= 0.0f || dt > 0.05f)
+            dt = 1.0f / 60.0f;
+
+        /* '-' shows more world; '=' zooms in */
+        if (mu_input_key_pressed(&platform.input, MU_KEY_MINUS))
+            tile_px = fmaxf(kTilePxMin, tile_px - kTilePxStep);
+        if (mu_input_key_pressed(&platform.input, MU_KEY_EQUAL))
+            tile_px = fminf(kTilePxMax, tile_px + kTilePxStep);
+
+        float mx = 0.0f, my = 0.0f;
+        if (mu_input_key_down(&platform.input, MU_KEY_A) || mu_input_key_down(&platform.input, MU_KEY_LEFT))
+            mx -= 1.0f;
+        if (mu_input_key_down(&platform.input, MU_KEY_D) || mu_input_key_down(&platform.input, MU_KEY_RIGHT))
+            mx += 1.0f;
+        if (mu_input_key_down(&platform.input, MU_KEY_W) || mu_input_key_down(&platform.input, MU_KEY_UP))
+            my -= 1.0f;
+        if (mu_input_key_down(&platform.input, MU_KEY_S) || mu_input_key_down(&platform.input, MU_KEY_DOWN))
+            my += 1.0f;
+
+        float len = sqrtf(mx * mx + my * my);
+        if (len > 0.0f) {
+            mx /= len;
+            my /= len;
+        }
+
+        float player_speed  = 4.0f;  /* grid cells per second */
+        float player_radius = 0.30f; /* in grid cells */
+
+        float next_x = player_x + mx * player_speed * dt;
+        if (!collides_walls(&world, next_x, player_y, player_radius))
+            player_x = next_x;
+
+        float next_y = player_y + my * player_speed * dt;
+        if (!collides_walls(&world, player_x, next_y, player_radius))
+            player_y = next_y;
+
+        ViewLayout v = {
+            .win_w   = w,
+            .win_h   = h,
+            .cam_x   = player_x,
+            .cam_y   = player_y,
+            .tile_px = tile_px,
+        };
+
+        float psx = view_px_x(&v, player_x);
+        float psy = view_px_y(&v, player_y);
+
+        float aim_x   = platform.input.mouse_x - psx;
+        float aim_y   = platform.input.mouse_y - psy;
+        float aim_len = sqrtf(aim_x * aim_x + aim_y * aim_y);
+        if (aim_len > 0.001f) {
+            aim_x /= aim_len;
+            aim_y /= aim_len;
+        } else {
+            aim_x = 1.0f;
+            aim_y = 0.0f;
+        }
         ImageView view;
         Cmd      *cmd = frame_begin(&ctx, &view);
         if (!cmd) {
@@ -177,11 +279,11 @@ int main(void) {
             continue;
         }
 
-        uint32_t   slot         = ctx.hot.frame_slot;
-        SpriteGpu *sprites      = (SpriteGpu *)(sprite_base_ptr + (uint64_t)slot * slot_stride);
-       uint32_t num_sprites = emit_board(sprites, w, h);
-        uint64_t   sprites_addr = sprite_base_addr + (uint64_t)slot * slot_stride;
-        FrameUboGpu ubo         = {
+        uint32_t    slot         = ctx.hot.frame_slot;
+        SpriteGpu  *sprites      = (SpriteGpu *)(sprite_base_ptr + (uint64_t)slot * slot_stride);
+        uint32_t    num_sprites  = emit_board(sprites, &world, v, player_x, player_y, aim_x, aim_y);
+        uint64_t    sprites_addr = sprite_base_addr + (uint64_t)slot * slot_stride;
+        FrameUboGpu ubo          = {
             .resolution = {w, h},
             .shake      = {0.0f, 0.0f},
             .time       = elapsed,
@@ -206,7 +308,7 @@ int main(void) {
         cmd_bind_frame_uniform(cmd, ubo_slice);
         cmd_bind_pipeline(cmd, tri_pipe);
         cmd_push_constants(cmd, 0u, &sprites_addr, sizeof(sprites_addr));
-        cmd_draw(cmd, num_sprites*6, 1, 0, 0);
+        cmd_draw(cmd, num_sprites * 6, 1, 0, 0);
         pass_end(cmd);
 
         frame_end(&ctx);
@@ -214,4 +316,4 @@ int main(void) {
 
     shutdown_platform(&platform);
     return 0;
-
+}

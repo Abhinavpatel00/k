@@ -1,0 +1,13 @@
+# Cozy framed painting of a smiling golden cheese moon
+def m_frame(x) = x | mat("art_frame", color=(0.56, 0.36, 0.20), roughness=0.52)
+def m_sky(x)   = x | mat("art_sky", color=(0.24, 0.34, 0.56), roughness=0.80)
+def m_chz(x)   = x | mat("art_cheese", color=(1.0, 0.84, 0.26), roughness=0.60)
+def m_hill(x)  = x | mat("art_hill", color=(0.34, 0.62, 0.42), roughness=0.78)
+
+canvas = box(1.38, 0.06, 0.98) | move(0, 0.01, 0.56) | m_sky() | smooth(25)
+top_b  = box(1.58, 0.14, 0.12) | bevel("all", 0.025, segs=1) | move(0, -0.02, 1.07) | m_frame() | smooth(30)
+bot_b  = box(1.58, 0.14, 0.12) | bevel("all", 0.025, segs=1) | move(0, -0.02, 0.06) | m_frame() | smooth(30)
+lft_b  = box(0.12, 0.14, 1.12) | bevel("all", 0.025, segs=1) | move(-0.73, -0.02, 0.56) | m_frame() | smooth(30)
+rgt_b  = box(0.12, 0.14, 1.12) | bevel("all", 0.025, segs=1) | move( 0.73, -0.02, 0.56) | m_frame() | smooth(30)
+hill   = sphere(0.56, segs=12, rings=7) | scale(1.25, 0.12, 0.52) | move(-0.12, -0.02, 0.28) | m_hill() | smooth(45)
+moon   = cyl(0.22, 0.06, segs=14, axis="y") | move(0.28, -0.025, 0.72) | m_chz() | smooth(40)

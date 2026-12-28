@@ -1,0 +1,16 @@
+# Articulated cat torso + belly + collar + bell (local pivot at ground center 0,0,0; front -Y -> +Z)
+def m_fur_body(x) = x | mat("fur_body", color=(0.95, 0.92, 0.88), roughness=0.82)
+def m_muzzle(x) = x | mat("muzzle_cream", color=(0.99, 0.97, 0.93), roughness=0.78)
+def m_collar(x) = x | mat("collar_red", color=(0.86, 0.18, 0.20), roughness=0.58)
+def m_bell(x) = x | mat("bell_gold", color=(0.96, 0.78, 0.20), metallic=0.88, roughness=0.22)
+
+# Plump chonky oval loaf body
+body = sphere(0.36, segs=16, rings=12) | scale(1.08, 1.24, 0.92) | move(0, 0.04, 0.36) | m_fur_body() | smooth(50)
+
+# Fluffy cream belly patch facing front (-Y)
+belly_patch = sphere(0.24, segs=12, rings=8) | scale(0.95, 0.62, 0.98) | move(0, -0.275, 0.34) | m_muzzle() | smooth(50)
+
+# Red collar + shiny golden bell
+collar = torus(0.245, 0.036, segs=16, rings=8) | rot(8, 0, 0) | move(0, -0.07, 0.575) | m_collar() | smooth(45)
+bell = sphere(0.056, segs=10, rings=8) | move(0, -0.325, 0.518) | m_bell() | smooth(50)
+bell_seam = torus(0.052, 0.008, segs=12, rings=5) | rot(8, 0, 0) | move(0, -0.325, 0.512) | m_collar() | smooth(35)

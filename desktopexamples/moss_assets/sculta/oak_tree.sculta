@@ -1,0 +1,37 @@
+# Mossglade — Storybook Gnarled Oak Tree
+units("m")
+
+def m_bark(_m)  = mat(_m, "bark",  color=(0.36, 0.24, 0.16), roughness=0.92)
+def m_leaf1(_m) = mat(_m, "leaf1", color=(0.24, 0.45, 0.21), roughness=0.80)
+def m_leaf2(_m) = mat(_m, "leaf2", color=(0.34, 0.56, 0.24), roughness=0.76)
+def m_leaf3(_m) = mat(_m, "leaf3", color=(0.48, 0.66, 0.28), roughness=0.74)
+
+# Flared storybook roots + gently bent trunk + forks
+trunk = (
+    cone(0.42, 0.24, 0.45, segs=8, z0=0.0)
+    | add(cone(0.26, 0.16, 1.35, segs=8, z0=0.35) | rot(4, -3, 0))
+    | add(cone(0.14, 0.08, 0.82, segs=7) | rot(18, 22, 0) | move(0.12, 0.08, 1.28))
+    | add(cone(0.13, 0.07, 0.78, segs=7) | rot(-16, -24, 0) | move(-0.10, -0.08, 1.32))
+    | add(cone(0.11, 0.06, 0.68, segs=6) | rot(20, -14, 0) | move(-0.08, 0.12, 1.48))
+    | m_bark()
+)
+
+# Lush layered painterly puff canopy
+canopy_deep = (
+    [icosphere(0.95, subdiv=1) | scale(1.18, 1.08, 0.76) | move(0.0, 0.0, 2.38),
+     icosphere(0.72, subdiv=1) | scale(1.06, 1.02, 0.74) | move(0.72, 0.34, 2.15),
+     icosphere(0.68, subdiv=1) | scale(1.05, 0.96, 0.72) | move(-0.66, -0.32, 2.20)]
+    | m_leaf1()
+)
+canopy_mid = (
+    [icosphere(0.66, subdiv=1) | scale(1.12, 1.04, 0.70) | move(-0.46, 0.50, 2.48),
+     icosphere(0.62, subdiv=1) | scale(1.08, 1.02, 0.68) | move(0.52, -0.44, 2.42)]
+    | m_leaf2()
+)
+canopy_sun = (
+    [icosphere(0.58, subdiv=1) | scale(1.15, 1.06, 0.65) | move(0.10, 0.06, 2.98),
+     icosphere(0.42, subdiv=1) | scale(1.08, 1.04, 0.62) | move(-0.34, 0.22, 2.86)]
+    | m_leaf3()
+)
+
+assert grounded(trunk, 0.0, 1e-3), "oak trunk grounded"

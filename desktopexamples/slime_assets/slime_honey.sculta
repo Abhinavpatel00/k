@@ -1,0 +1,27 @@
+# Honey Slime: plump sunny amber dome + dripping honey crown + joyful face
+def m_jelly(x) = x | mat("jelly_body", color=(1.00, 0.76, 0.22), roughness=0.14)
+def m_cap(x)   = x | mat("honey_gold", color=(1.00, 0.88, 0.44), roughness=0.18)
+def m_eye(x)   = x | mat("eye_dark",   color=(0.10, 0.06, 0.04), roughness=0.06)
+def m_shine(x) = x | mat("eye_shine",  color=(1.00, 1.00, 1.00), roughness=0.04)
+def m_blush(x) = x | mat("blush_warm", color=(0.98, 0.48, 0.28), roughness=0.35)
+
+body = revolve([
+    (0.001, 0.00), (0.31, 0.01), (0.45, 0.07), (0.50, 0.21),
+    (0.49, 0.37),  (0.42, 0.51), (0.29, 0.62), (0.14, 0.68), (0.001, 0.70)
+], segs=24) | m_jelly() | smooth(60)
+
+# Glossy golden honey crown dollop + cute little drip beads
+cap = sphere(0.24, segs=16, rings=10) | scale(1.15, 1.15, 0.46) | move(0.0, 0.0, 0.61) | m_cap() | smooth(55)
+drip1 = sphere(0.075, segs=10, rings=7) | scale(0.85, 0.85, 1.35) | move(0.22, -0.10, 0.54) | m_cap() | smooth(50)
+drip2 = sphere(0.062, segs=10, rings=7) | scale(0.85, 0.85, 1.25) | move(-0.18, -0.14, 0.56) | m_cap() | smooth(50)
+drip3 = sphere(0.058, segs=10, rings=7) | scale(0.85, 0.85, 1.25) | move(0.04, 0.22, 0.57) | m_cap() | smooth(50)
+swirl = sphere(0.088, segs=12, rings=8) | scale(1.0, 1.0, 0.92) | move(0.0, 0.0, 0.73) | m_cap() | smooth(55)
+
+eye_l = sphere(0.068, segs=12, rings=8) | scale(0.95, 0.55, 1.05) | move(-0.175, -0.450, 0.36) | m_eye() | smooth(55)
+eye_r = sphere(0.068, segs=12, rings=8) | scale(0.95, 0.55, 1.05) | move(0.175, -0.450, 0.36) | m_eye() | smooth(55)
+shine_l = sphere(0.025, segs=8, rings=6) | move(-0.155, -0.484, 0.395) | m_shine() | smooth(50)
+shine_r = sphere(0.025, segs=8, rings=6) | move(0.195, -0.484, 0.395) | m_shine() | smooth(50)
+
+blush_l = sphere(0.062, segs=10, rings=7) | scale(1.25, 0.35, 0.60) | move(-0.275, -0.392, 0.28) | m_blush() | smooth(50)
+blush_r = sphere(0.062, segs=10, rings=7) | scale(1.25, 0.35, 0.60) | move(0.275, -0.392, 0.28) | m_blush() | smooth(50)
+mouth = sphere(0.032, segs=8, rings=6) | scale(1.45, 0.38, 0.68) | move(0.0, -0.478, 0.27) | m_eye() | smooth(45)

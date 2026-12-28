@@ -1,0 +1,11 @@
+# Articulated fluffy cat tail (origin at tail socket (0, 0.42, 0.30) in cat space)
+def m_fur_tail(x) = x | mat("fur_tail", color=(0.95, 0.92, 0.88), roughness=0.84)
+
+tail_path = bezier([
+    (0.0, 0.00, 0.00),
+    (0.0, 0.20, 0.12),
+    (0.0, 0.22, 0.38),
+    (0.0, 0.14, 0.58),
+    (0.0, 0.05, 0.64)
+], segs=12)
+tail = sweep(circle2d(0.072, segs=10), tail_path, scales=[0.88, 1.02, 1.18, 1.10, 0.66], cap="round") | m_fur_tail() | smooth(50)

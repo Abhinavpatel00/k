@@ -1,0 +1,27 @@
+# Mossglade — Mossy Garden Boulders & Toadstools
+units("m")
+
+def m_rock(_m) = mat(_m, "rock", color=(0.58, 0.57, 0.54), roughness=0.92)
+def m_moss(_m) = mat(_m, "moss", color=(0.30, 0.50, 0.24), roughness=0.86)
+def m_stem(_m) = mat(_m, "stem", color=(0.92, 0.86, 0.74), roughness=0.82)
+def m_cap(_m)  = mat(_m, "cap",  color=(0.78, 0.24, 0.20), roughness=0.68)
+
+rocks = (
+    [icosphere(0.46, subdiv=1) | scale(1.22, 0.96, 0.62) | move(0.0, 0.0, 0.16),
+     icosphere(0.28, subdiv=1) | scale(1.05, 1.15, 0.58) | move(0.48, 0.20, 0.10)]
+    | m_rock()
+)
+moss = (
+    icosphere(0.32, subdiv=1) | scale(1.15, 0.88, 0.32) | move(-0.04, 0.04, 0.38)
+    | m_moss()
+)
+stems = (
+    [cyl(0.045, 0.22, segs=6, z0=0.0) | move(-0.48, 0.26, 0.0),
+     cyl(0.032, 0.16, segs=6, z0=0.0) | move(-0.34, 0.38, 0.0)]
+    | m_stem()
+)
+caps = (
+    [cone(0.14, 0.02, 0.11, segs=8, z0=0.20) | move(-0.48, 0.26, 0.0),
+     cone(0.10, 0.02, 0.08, segs=8, z0=0.14) | move(-0.34, 0.38, 0.0)]
+    | m_cap()
+)

@@ -113,6 +113,11 @@ VkResult mu_vk_vma_create_image(void *allocator, const VkImageCreateInfo *ici, u
     return VK_SUCCESS;
 }
 
+void mu_vk_vma_invalidate_allocation(void *allocator, void *alloc) {
+    if (allocator && alloc)
+        vmaInvalidateAllocation((VmaAllocator)allocator, (VmaAllocation)alloc, 0u, VK_WHOLE_SIZE);
+}
+
 void mu_vk_vma_destroy_buffer(void *allocator, VkBuffer buffer, void *alloc) {
     if (allocator && buffer)
         vmaDestroyBuffer((VmaAllocator)allocator, buffer, (VmaAllocation)alloc);

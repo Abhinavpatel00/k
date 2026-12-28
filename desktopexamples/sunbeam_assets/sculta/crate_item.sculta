@@ -1,0 +1,28 @@
+# Sunbeam Vale — Slatted Vegan Harvest / Dish Crate
+units("m")
+
+def m_wood(_m) = mat(_m, "wood", color=(0.66, 0.48, 0.28), roughness=0.76)
+def m_top(_m) = mat(_m, "top",  color=(0.95, 0.95, 0.95), roughness=0.58)
+
+# Wooden crate body (neutral tinted item crown on top at runtime!)
+crate = (
+    box(0.56, 0.56, 0.34, z0=0.0)
+    | bevel(all, 0.025, segs=1)
+    | m_wood()
+)
+
+# Corner wood trim bands
+band = (
+    box(0.60, 0.60, 0.06, z0=0.22)
+    | m_wood()
+)
+
+# Plump rounded vegan dish/harvest mound peeking from top (tinted per item!)
+mound = (
+    [icosphere(0.19, subdiv=1, at=(-0.10, -0.08, 0.36)),
+     icosphere(0.18, subdiv=1, at=(0.11, 0.06, 0.38)),
+     icosphere(0.16, subdiv=1, at=(0.0, -0.02, 0.46))]
+    | m_top()
+)
+
+assert grounded(crate, 0.0, 1e-3), "crate grounded"

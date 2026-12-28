@@ -26,6 +26,7 @@ VkResult mu_vk_vma_create_image(void *allocator, const VkImageCreateInfo *ici, u
                                 VkImage *out_image, void **out_alloc);
 
 void     mu_vk_vma_destroy_buffer(void *allocator, VkBuffer buffer, void *alloc);
+void     mu_vk_vma_invalidate_allocation(void *allocator, void *alloc);
 void     mu_vk_vma_destroy_image(void *allocator, VkImage image, void *alloc);
 
 uint64_t mu_vk_vma_get_alloc_size(void *allocator, void *alloc);

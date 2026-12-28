@@ -1,0 +1,6 @@
+# Cute Early Double-Leaf Crop Sprout
+def m_s(x) = x | mat("leaf_sprout", color=(0.40, 0.84, 0.38), roughness=0.58)
+
+stem = cylinder(0.032, 0.24, segs=8) | move(0, 0, 0.12) | m_s() | smooth(40)
+l1   = sphere(0.14, segs=10, rings=7) | scale(1.45, 0.72, 0.28) | rot(0, -28, 0) | move(-0.14, 0, 0.26) | m_s() | smooth(50)
+l2   = sphere(0.14, segs=10, rings=7) | scale(1.45, 0.72, 0.28) | rot(0,  28, 0) | move( 0.14, 0, 0.26) | m_s() | smooth(50)

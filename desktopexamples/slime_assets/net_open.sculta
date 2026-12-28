@@ -1,0 +1,28 @@
+# Open Weighted Cast-Net Canopy: flared bell net + ribs + brass sinker weights
+def m_rope(x)  = x | mat("rope_cream", color=(0.95, 0.89, 0.74), roughness=0.72)
+def m_net(x)   = x | mat("net_mint",   color=(0.72, 0.94, 0.84), roughness=0.58)
+def m_brass(x) = x | mat("brass_gold", color=(0.96, 0.76, 0.24), metallic=0.88, roughness=0.20)
+def m_charm(x) = x | mat("glow_charm", color=(0.56, 0.98, 0.82), roughness=0.18, emissive=(0.3, 0.8, 0.6))
+
+# Scalloped bell rim (thick hollow ring + ribs for crisp silhouette in 3D!)
+rim_outer = torus(0.95, 0.046, segs=32, rings=10) | move(0, 0, 0.05) | m_rope() | smooth(50)
+rim_mid   = torus(0.68, 0.028, segs=28, rings=8)  | move(0, 0, 0.30) | m_net()  | smooth(50)
+rim_top   = torus(0.36, 0.024, segs=24, rings=8)  | move(0, 0, 0.56) | m_net()  | smooth(50)
+
+# Glowing hub crown knot at top center
+hub = sphere(0.11, segs=14, rings=9) | scale(1.0, 1.0, 0.82) | move(0, 0, 0.68) | m_rope() | smooth(50)
+charm = icosphere(0.068, subdiv=1) | move(0, 0, 0.78) | m_charm() | flat()
+
+# 12 arched radial net ribs connecting crown -> outer rim
+ribs = union([
+    tube([(0.0, 0.0, 0.68), (0.36 * cos(i * pi / 6), 0.36 * sin(i * pi / 6), 0.56),
+          (0.68 * cos(i * pi / 6), 0.68 * sin(i * pi / 6), 0.30),
+          (0.95 * cos(i * pi / 6), 0.95 * sin(i * pi / 6), 0.05)], r=0.020) | m_net() | smooth(45)
+    for i in range(12)
+])
+
+# 12 heavy gleaming brass sinker weights around the perimeter skirt
+weights = union([
+    sphere(0.066, segs=10, rings=7) | scale(0.95, 0.95, 1.15) | move(0.98 * cos(i * pi / 6), 0.98 * sin(i * pi / 6), 0.06) | m_brass() | smooth(50)
+    for i in range(12)
+])

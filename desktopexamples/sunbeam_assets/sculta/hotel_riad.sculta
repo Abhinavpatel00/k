@@ -1,0 +1,145 @@
+# Sunbeam Vale — Limestone Courtyard Vegan Hotel (Riad)
+# Units: meters, Z-up internally (exported Y-up GLB)
+units("m")
+
+# Materials
+def m_plaster(_m) = mat(_m, "plaster", color=(0.94, 0.89, 0.80), roughness=0.82)
+def m_stone(_m) = mat(_m, "stone",   color=(0.76, 0.70, 0.60), roughness=0.88)
+def m_tile(_m) = mat(_m, "tile",    color=(0.78, 0.36, 0.24), roughness=0.68)
+def m_wood(_m) = mat(_m, "wood",    color=(0.45, 0.29, 0.17), roughness=0.72)
+def m_brass(_m) = mat(_m, "brass",   color=(0.86, 0.66, 0.28), metallic=0.82, roughness=0.28)
+def m_leaf(_m) = mat(_m, "leaf",    color=(0.33, 0.49, 0.29), roughness=0.78)
+def m_water(_m) = mat(_m, "water",   color=(0.20, 0.63, 0.66), roughness=0.14)
+def m_linen(_m) = mat(_m, "linen",   color=(0.97, 0.94, 0.86), roughness=0.90)
+def m_glow(_m) = mat(_m, "glow",    color=(1.00, 0.84, 0.50), roughness=0.25, emissive=(1.0, 0.76, 0.34))
+
+# Stepped limestone terrace base
+plinth = (
+    box(3.55, 3.55, 0.24, z0=0.0)
+    | bevel(top_rim, 0.06, segs=1)
+    | add(box(3.30, 3.30, 0.18, z0=0.24) | bevel(top_rim, 0.04, segs=1))
+    | m_stone()
+)
+
+# Courtyard central basin & turquoise fountain
+fountain = (
+    revolve([(0.0, 0.42), (0.56, 0.42), (0.62, 0.62), (0.52, 0.66), (0.48, 0.52), (0.14, 0.52), (0.12, 0.88), (0.28, 0.92), (0.10, 0.98), (0.0, 1.05)], segs=16)
+    | move(0.0, 0.25, 0.0)
+    | m_stone()
+)
+fountain_water = (
+    cyl(0.49, 0.08, segs=16, z0=0.50)
+    | move(0.0, 0.25, 0.0)
+    | m_water()
+)
+
+# Main U-shaped limestone hotel wings around sunlit courtyard
+back_wing = (
+    box(3.10, 1.25, 2.35, at=(0.0, -0.92, 0.0), z0=0.42)
+    | bevel(top_rim, 0.05, segs=1)
+    | m_plaster()
+)
+left_wing = (
+    box(0.86, 1.75, 1.95, at=(-1.12, 0.50, 0.0), z0=0.42)
+    | bevel(top_rim, 0.04, segs=1)
+    | m_plaster()
+)
+right_wing = (
+    box(0.86, 1.75, 1.95, at=(1.12, 0.50, 0.0), z0=0.42)
+    | bevel(top_rim, 0.04, segs=1)
+    | m_plaster()
+)
+
+# Terracotta cornice bands & roof slabs
+back_roof = (
+    box(3.38, 1.50, 0.16, at=(0.0, -0.92, 0.0), z0=2.76)
+    | bevel(top_rim, 0.05, segs=1)
+    | add(
+        extrude2d([(-1.72, 0.0), (0.0, 0.58), (1.72, 0.0)], -0.78, 0.78, plane="xz")
+        | move(0.0, -0.92, 2.91)
+    )
+    | m_tile()
+)
+left_roof = (
+    box(1.06, 1.92, 0.14, at=(-1.12, 0.50, 0.0), z0=2.36)
+    | bevel(top_rim, 0.04, segs=1)
+    | add(
+        extrude2d([(-0.56, 0.0), (0.0, 0.34), (0.56, 0.0)], -0.98, 0.98, plane="yz")
+        | rot(0, 0, 90)
+        | move(-1.12, 0.50, 2.49)
+    )
+    | m_tile()
+)
+right_roof = (
+    box(1.06, 1.92, 0.14, at=(1.12, 0.50, 0.0), z0=2.36)
+    | bevel(top_rim, 0.04, segs=1)
+    | add(
+        extrude2d([(-0.56, 0.0), (0.0, 0.34), (0.56, 0.0)], -0.98, 0.98, plane="yz")
+        | rot(0, 0, 90)
+        | move(1.12, 0.50, 2.49)
+    )
+    | m_tile()
+)
+
+# Warm arched doorway & upper suite glowing windows
+door_frame = (
+    box(0.76, 0.18, 0.92, at=(0.0, -0.26, 0.0), z0=0.42)
+    | add(cyl(0.38, 0.18, segs=12, axis="y", at=(0.0, -0.26, 1.34)))
+    | m_wood()
+)
+door_glow = (
+    box(0.56, 0.10, 0.80, at=(0.0, -0.20, 0.0), z0=0.44)
+    | add(cyl(0.28, 0.10, segs=12, axis="y", at=(0.0, -0.20, 1.24)))
+    | m_glow()
+)
+
+win_positions = [(-0.98, -0.27, 1.92), (-0.34, -0.27, 1.92), (0.34, -0.27, 1.92), (0.98, -0.27, 1.92)]
+windows_glow = [box(0.36, 0.08, 0.44, at=p) for p in win_positions] | m_glow()
+win_sills = [box(0.46, 0.14, 0.07, at=(p[0], p[1] + 0.04, p[2] - 0.24)) for p in win_positions] | m_wood()
+
+# Rear facade shuttered windows so 360 orbit looks rich from every angle
+rear_wins_pos = [(-0.92, -1.56, 1.92), (0.0, -1.56, 1.92), (0.92, -1.56, 1.92)]
+rear_wins = [box(0.38, 0.08, 0.48, at=p) for p in rear_wins_pos] | m_glow()
+rear_sills = [box(0.48, 0.14, 0.07, at=(p[0], p[1] - 0.04, p[2] - 0.26)) for p in rear_wins_pos] | m_wood()
+rear_band = box(3.18, 0.08, 0.12, at=(0.0, -1.55, 1.32)) | m_stone()
+
+# Side courtyard windows
+side_wins = (
+    [box(0.08, 0.36, 0.44, at=(-0.67, 0.35, 1.48)), box(0.08, 0.36, 0.44, at=(-0.67, 0.95, 1.48)),
+     box(0.08, 0.36, 0.44, at=(0.67, 0.35, 1.48)),  box(0.08, 0.36, 0.44, at=(0.67, 0.95, 1.48))]
+    | m_glow()
+)
+
+# Brass dome cupola on back wing
+dome = (
+    revolve([(0.0, 0.0), (0.34, 0.0), (0.38, 0.16), (0.32, 0.38), (0.14, 0.56), (0.04, 0.72), (0.0, 0.80)], segs=14)
+    | move(0.0, -0.92, 3.42)
+    | m_brass()
+)
+
+# Rooftop pergola beams & linen awning on front courtyard
+pergola_posts = (
+    [cyl(0.06, 1.05, segs=8, at=(-0.58, 1.25, 0.42), z0=0.42),
+     cyl(0.06, 1.05, segs=8, at=(0.58, 1.25, 0.42), z0=0.42)]
+    | m_wood()
+)
+entry_awning = (
+    box(1.36, 0.62, 0.07)
+    | rot(10, 0, 0)
+    | move(0.0, 1.25, 1.48)
+    | m_linen()
+)
+
+# Potted olive planters flanking courtyard entry
+planters = (
+    [cyl(0.22, 0.28, segs=10, at=(-1.12, 1.48, 0.0), z0=0.42),
+     cyl(0.22, 0.28, segs=10, at=(1.12, 1.48, 0.0), z0=0.42)]
+    | m_tile()
+)
+planter_shrubs = (
+    [icosphere(0.28, subdiv=1) | scale(1.0, 1.0, 1.20) | move(-1.12, 1.48, 0.90),
+     icosphere(0.28, subdiv=1) | scale(1.0, 1.0, 1.20) | move(1.12, 1.48, 0.90)]
+    | m_leaf()
+)
+
+assert grounded(plinth, 0.0, 1e-3), "hotel plinth must rest on ground"

@@ -1,0 +1,35 @@
+# Sunbeam Vale — Botanical Glasshouse & Tea Conservatory
+units("m")
+
+def m_stone(_m) = mat(_m, "stone", color=(0.76, 0.72, 0.64), roughness=0.86)
+def m_brass(_m) = mat(_m, "brass", color=(0.82, 0.64, 0.30), metallic=0.82, roughness=0.30)
+def m_glass(_m) = mat(_m, "glass", color=(0.50, 0.82, 0.80), roughness=0.14, metallic=0.05)
+def m_leaf(_m) = mat(_m, "leaf",  color=(0.28, 0.54, 0.30), roughness=0.72)
+def m_glow(_m) = mat(_m, "glow",  color=(1.00, 0.88, 0.60), roughness=0.22, emissive=(0.95, 0.82, 0.46))
+
+base = box(1.92, 1.92, 0.22, z0=0.0) | bevel(top_rim, 0.05, segs=1) | m_stone()
+
+# Low stone parapet wall
+wall = box(1.58, 1.58, 0.38, z0=0.22) | bevel(vertical, 0.18, segs=1) | m_stone()
+
+# Translucent teal conservatory glass core & dome
+glass_body = box(1.42, 1.42, 0.90, z0=0.58) | bevel(vertical, 0.18, segs=1) | m_glass()
+glass_dome = sphere(0.76, segs=14, rings=8) | scale(1.0, 1.0, 0.72) | move(0.0, 0.0, 1.46) | m_glass()
+
+# Brass rib frame arches over glasshouse
+rib_x = box(1.52, 0.09, 0.98, z0=0.58) | m_brass()
+rib_y = box(0.09, 1.52, 0.98, z0=0.58) | m_brass()
+rim   = cyl(0.84, 0.09, segs=16, z0=1.44) | m_brass()
+spire = cyl(0.04, 0.36, segs=8, z0=1.94) | add(sphere(0.09, segs=10, rings=6, at=(0.0, 0.0, 2.30))) | m_brass()
+
+# Warm inner tea lantern glow visible behind glass
+inner_glow = icosphere(0.32, subdiv=1, at=(0.0, 0.0, 1.24)) | m_glow()
+
+# Corner potted tea plants
+tea_pots = (
+    [icosphere(0.24, subdiv=1, at=(-0.74, 0.74, 0.44)),
+     icosphere(0.24, subdiv=1, at=(0.74, 0.74, 0.44))]
+    | m_leaf()
+)
+
+assert grounded(base, 0.0, 1e-3), "spa base grounded"

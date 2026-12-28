@@ -1,0 +1,18 @@
+# Notched Pond Lily Pad + cute pink Lotus Blossom
+def m_pad(x)   = x | mat("pad_green",  color=(0.24, 0.70, 0.38), roughness=0.52)
+def m_petal(x) = x | mat("lotus_pink", color=(1.00, 0.62, 0.78), roughness=0.40)
+def m_core(x)  = x | mat("lotus_gold", color=(1.00, 0.86, 0.30), roughness=0.35)
+
+# Flat pad with pie-slice notch cut cleanly out
+pad = cyl(0.68, 0.045, segs=24) | cut(extrude2d([(0,0), (0.9, -0.22), (0.9, 0.22)], -0.1, 0.1)) | move(0, 0, 0.0225) | m_pad() | smooth(40)
+
+# Two-tier lotus flower petals on one side
+petals_out = union([
+    sphere(0.13, segs=10, rings=7) | scale(1.40, 0.62, 0.26) | rot(0, -24, i * 60) | move(-0.18 + 0.15 * cos(i * 60 * pi / 180), 0.10 + 0.15 * sin(i * 60 * pi / 180), 0.09) | m_petal() | smooth(50)
+    for i in range(6)
+])
+petals_in = union([
+    sphere(0.095, segs=10, rings=7) | scale(1.25, 0.56, 0.28) | rot(0, -48, i * 72 + 18) | move(-0.18 + 0.09 * cos((i * 72 + 18) * pi / 180), 0.10 + 0.09 * sin((i * 72 + 18) * pi / 180), 0.14) | m_petal() | smooth(50)
+    for i in range(5)
+])
+center = sphere(0.072, segs=10, rings=7) | scale(1, 1, 0.75) | move(-0.18, 0.10, 0.14) | m_core() | smooth(50)

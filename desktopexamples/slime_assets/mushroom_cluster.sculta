@@ -1,0 +1,18 @@
+# Cute woodland spotted toadstool cluster
+def m_stem(x) = x | mat("shroom_cream", color=(0.98, 0.94, 0.84), roughness=0.76)
+def m_cap(x)  = x | mat("shroom_red",   color=(0.92, 0.30, 0.28), roughness=0.52)
+def m_cap2(x) = x | mat("shroom_amber", color=(0.96, 0.62, 0.28), roughness=0.52)
+def m_spot(x) = x | mat("shroom_spot",  color=(1.00, 0.98, 0.92), roughness=0.45)
+
+stem1 = revolve([(0.001,0),(0.13,0),(0.09,0.22),(0.08,0.44),(0.001,0.46)], segs=12) | m_stem() | smooth(45)
+cap1  = revolve([(0.001,0.42),(0.30,0.40),(0.28,0.52),(0.18,0.64),(0.001,0.68)], segs=16) | m_cap() | smooth(50)
+spots = union([
+    sphere(0.058, segs=8, rings=6) | scale(1.15, 1.15, 0.42) | move(0.16*cos(i*72*pi/180), 0.16*sin(i*72*pi/180), 0.625) | m_spot() | smooth(40)
+    for i in range(5)
+])
+
+stem2 = revolve([(0.001,0),(0.08,0),(0.06,0.18),(0.055,0.30),(0.001,0.32)], segs=10) | move(0.28, -0.14, 0) | m_stem() | smooth(45)
+cap2  = revolve([(0.001,0.28),(0.19,0.27),(0.17,0.35),(0.10,0.42),(0.001,0.45)], segs=14) | move(0.28, -0.14, 0) | m_cap2() | smooth(50)
+
+stem3 = revolve([(0.001,0),(0.06,0),(0.045,0.14),(0.04,0.22),(0.001,0.23)], segs=10) | move(-0.22, 0.12, 0) | m_stem() | smooth(45)
+cap3  = revolve([(0.001,0.20),(0.14,0.19),(0.12,0.26),(0.07,0.31),(0.001,0.33)], segs=12) | move(-0.22, 0.12, 0) | m_cap() | smooth(50)

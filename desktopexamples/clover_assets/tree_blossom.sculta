@@ -1,0 +1,20 @@
+# Soft Pink Cherry Blossom Tree (wind-swayed fluffy pink clouds!)
+def m_bark(x) = x | mat("bark_cherry", color=(0.44, 0.28, 0.24), roughness=0.86)
+def m_b1(x)   = x | mat("leaf_blos1",  color=(0.98, 0.64, 0.76), roughness=0.66)
+def m_b2(x)   = x | mat("leaf_blos2",  color=(1.00, 0.76, 0.84), roughness=0.62)
+def m_b3(x)   = x | mat("leaf_blos3",  color=(1.00, 0.86, 0.90), roughness=0.58)
+
+trunk = revolve([
+    (0.001, 0.00), (0.50, 0.00), (0.36, 0.45), (0.28, 1.25),
+    (0.24, 2.00),  (0.18, 2.55), (0.001, 2.75)
+], segs=12) | m_bark() | smooth(40)
+bl = cone(0.14, 0.08, 1.15, segs=8) | rot(10, -45, 0) | move(-0.22, 0.0, 2.05) | m_bark() | smooth(35)
+br = cone(0.14, 0.08, 1.05, segs=8) | rot(-12, 42, 0) | move( 0.20, 0.04, 2.15) | m_bark() | smooth(35)
+
+p0 = icosphere(1.22, subdiv=2) | scale(1.20, 1.10, 0.76) | move( 0.0,   0.0,  3.20) | m_b1() | smooth(50)
+p1 = icosphere(0.92, subdiv=2) | scale(1.12, 1.06, 0.78) | move(-0.90,  0.22, 2.95) | m_b2() | smooth(50)
+p2 = icosphere(0.90, subdiv=2) | scale(1.08, 1.12, 0.76) | move( 0.86, -0.20, 3.05) | m_b2() | smooth(50)
+p3 = icosphere(0.84, subdiv=2) | scale(1.10, 1.02, 0.74) | move( 0.12,  0.86, 3.12) | m_b1() | smooth(50)
+p4 = icosphere(0.82, subdiv=2) | scale(1.06, 1.08, 0.72) | move(-0.16, -0.80, 3.08) | m_b2() | smooth(50)
+p5 = icosphere(0.90, subdiv=2) | scale(1.12, 1.08, 0.76) | move( 0.06,  0.04, 4.02) | m_b3() | smooth(50)
+p6 = icosphere(0.58, subdiv=2) | scale(1.15, 1.04, 0.72) | move(-0.50, -0.32, 3.78) | m_b3() | smooth(50)

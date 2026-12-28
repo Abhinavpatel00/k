@@ -1,0 +1,10 @@
+# Cozy Garden Lantern Post
+def m_wood(x) = x | mat("wood_dark", color=(0.38, 0.26, 0.18), roughness=0.78)
+def m_iron(x) = x | mat("iron_cap",  color=(0.24, 0.26, 0.30), metallic=0.65, roughness=0.45)
+def m_glow(x) = x | mat("glow_lamp", color=(1.00, 0.88, 0.50), roughness=0.18, emissive=(1.0, 0.76, 0.30))
+
+base = box(0.42, 0.42, 0.28) | bevel("top_rim", 0.04, segs=1) | move(0, 0, 0.14) | m_iron() | flat()
+post = cylinder(0.085, 1.92, segs=10) | move(0, 0, 1.24) | m_wood() | smooth(35)
+arm  = box(0.56, 0.10, 0.10) | move(0.24, 0, 2.12) | m_iron() | flat()
+bulb = sphere(0.20, segs=12, rings=9) | scale(0.92, 0.92, 1.18) | move(0.48, 0, 1.84) | m_glow() | smooth(50)
+cap  = cone(0.26, 0.04, 0.16, segs=8) | move(0.48, 0, 2.08) | m_iron() | flat()

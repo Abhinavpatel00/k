@@ -1,0 +1,6 @@
+# Articulated rat arm + pink paw (shoulder pivot at 0,0,0, extending forward -Y -> +Z)
+def m_fur(x) = x | mat("rat_fur", color=(0.56, 0.56, 0.62), roughness=0.82)
+def m_pink(x) = x | mat("rat_pink", color=(0.96, 0.64, 0.70), roughness=0.62)
+
+arm = sweep(circle2d(0.044, segs=8), bezier([(0, 0, 0), (0.02, -0.09, -0.03), (0.0, -0.18, -0.05)], segs=6), scale_end=0.84, cap="round") | m_fur() | smooth(45)
+paw = sphere(0.042, segs=8, rings=6) | move(0.0, -0.195, -0.052) | m_pink() | smooth(45)

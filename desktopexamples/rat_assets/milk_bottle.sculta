@@ -1,0 +1,7 @@
+# Vintage chunky milk bottle for Bubble Trap power-up
+def m_glass(x) = x | mat("emissive_milk", color=(0.86, 0.96, 1.0), roughness=0.18)
+def m_cap(x)   = x | mat("milk_cap", color=(0.28, 0.74, 0.98), roughness=0.40)
+
+bottle = revolve([(0.0,0.0),(0.20,0.0),(0.23,0.08),(0.23,0.34),(0.13,0.52),(0.13,0.68),(0.16,0.72),(0.0,0.72)], segs=12) | m_glass() | smooth(45)
+cap = cyl(0.15, 0.09, segs=12) | move(0, 0, 0.73) | m_cap() | smooth(40)
+bub = sphere(0.09, segs=8, rings=6) | move(0.14, -0.10, 0.80) | m_glass() | smooth(45)

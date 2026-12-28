@@ -1,0 +1,22 @@
+# Plump glossy heart-berry (lure + ranch slime food)
+def m_berry(x) = x | mat("berry_ruby", color=(0.98, 0.24, 0.42), roughness=0.22)
+def m_leaf(x)  = x | mat("leaf_green", color=(0.30, 0.78, 0.36), roughness=0.48)
+def m_seed(x)  = x | mat("seed_gold",  color=(1.00, 0.88, 0.46), roughness=0.32)
+
+body = revolve([
+    (0.001, 0.00), (0.09, 0.04), (0.19, 0.14), (0.24, 0.28),
+    (0.22, 0.40),  (0.14, 0.47), (0.001, 0.49)
+], segs=18) | m_berry() | smooth(55)
+
+# Calyx crown leaves
+leaves = union([
+    sphere(0.085, segs=10, rings=7) | scale(1.65, 0.58, 0.20) | rot(0, 18, i * 72) | move(0.12 * cos(i * 72 * pi / 180), 0.12 * sin(i * 72 * pi / 180), 0.47) | m_leaf() | smooth(45)
+    for i in range(5)
+])
+stem = cone(0.025, 0.018, 0.12, segs=8) | move(0, 0, 0.48) | m_leaf() | smooth(40)
+
+# Little golden speckle seeds
+seeds = union([
+    sphere(0.020, segs=6, rings=5) | move(0.215 * cos(i * 60 * pi / 180), 0.215 * sin(i * 60 * pi / 180), 0.27 + (i % 2) * 0.06) | m_seed() | smooth(40)
+    for i in range(6)
+])

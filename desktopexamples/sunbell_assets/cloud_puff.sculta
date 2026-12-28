@@ -1,0 +1,9 @@
+# Floating Sunlit Sky-Cloud Cluster (soft ambient sea below island)
+def m_top(x) = x | mat("cloud_cream", color=(1.00, 0.97, 0.92), roughness=0.90)
+def m_bot(x) = x | mat("cloud_peach", color=(0.98, 0.86, 0.78), roughness=0.92)
+
+c0 = sphere(1.35, segs=16, rings=10) | scale(1.45, 1.12, 0.56) | move( 0.0,  0.0, 0.65) | m_top() | smooth(65)
+c1 = sphere(1.02, segs=14, rings=9)  | scale(1.25, 1.05, 0.52) | move(-1.35, 0.18, 0.52) | m_bot() | smooth(65)
+c2 = sphere(0.98, segs=14, rings=9)  | scale(1.28, 1.02, 0.50) | move( 1.28,-0.15, 0.50) | m_bot() | smooth(65)
+c3 = sphere(0.84, segs=12, rings=8)  | scale(1.18, 1.12, 0.48) | move( 0.28, 0.78, 0.58) | m_top() | smooth(65)
+c4 = sphere(0.76, segs=12, rings=8)  | scale(1.16, 1.08, 0.46) | move(-0.52,-0.66, 0.48) | m_bot() | smooth(65)

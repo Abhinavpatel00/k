@@ -1,0 +1,30 @@
+# newrenderer | build:make -C desktopexamples | test:./build/cozy_farm
+@ desktopexamples/cozy_farm/main.c:main
+N P desktop/mu_platform.h platform_api [init_platform@L34,shutdown_platform@L35,poll_platform@L36,init_ctx_platform@L40]
+N V desktop/mu_vk.h vulkan_api [shutdown_ctx@L1173,destroy_buffer@L1180,create_shader_slang@L1222,destroy_shader@L1223,destroy_pipeline@L1228]
+N M desktopexamples/Makefile examples_build
+N S shaders/cozy_farm.slang sdf_sprite_font_shader [sample_glyph@L247,vertMain@L264,fragMain@L318]
+N H desktopexamples/cozy_farm/game.h sanctuary_types
+N W desktopexamples/cozy_farm/world.c sanctuary_world_96x64 [world_biome_name,world_biome_at,is_pond_oval,is_bridge_rect,is_world_blocked,init_new_game]
+N E desktopexamples/cozy_farm/entities.c animals_npcs_quests [init_animals_and_npcs,throw_fetch_ball,toggle_music_circle,toggle_parade,cook_recipe,interact_animal,smart_interact,update_simulation]
+N R desktopexamples/cozy_farm/render.c sdf_renderer_minimap [draw_text,draw_minimap,handle_ui_click,emit_game_frame]
+N A desktopexamples/cozy_farm/audio.c procedural_audio [audio_init@L142,audio_play_sfx@L178]
+N D desktopexamples/cozy_farm/save.c save_load [save_game@L58,load_game@L100]
+N G desktopexamples/cozy_farm/main.c game_entry [handle_input@L7,main@L152]
+E G->H,W,E,R,A,D,P,V,S
+E R->H,E
+E E->H,W,A,D
+E M->G
+N G desktop/mu_gltf.h gltf_loader [mu_gltf_load,mu_gltf_free]
+N G desktop/mu_video.h video_writer [video_open,video_write_frame,video_close]
+N R desktop/mu_recorder.h screen_recorder [recorder_init,recorder_toggle,recorder_handle_input,recorder_begin_frame,recorder_end_frame,recorder_shutdown]
+N C desktopexamples/clover_haven.c vegan_3d_cozy_farm [init_world,update_game,build_scene,handle_smart_interact,save_game,load_game,main]
+N CS shaders/clover_haven.slang clover_haven_shader [vertMain,fragMain,sample_shadow]
+N CA desktopexamples/clover_assets/clover_audio.h clover_procedural_audio [clover_audio_init,clover_audio_play,clover_audio_shutdown]
+N CB desktopexamples/clover_assets/bake_meshes.py sculta_glb_baker [main]
+E C->CS,CA,CB,P,V
+N SB desktopexamples/sunbell.c slingshot_chime_3d_game [init_world,start_run,spawn_wave,ring_bell,launch_dash,update_game,build_scene,main]
+N SS shaders/sunbell.slang sunbell_shader [vertMain,sample_shadow,fragMain]
+N SA desktopexamples/sunbell_assets/sunbell_audio.h sunbell_procedural_audio [sb_audio_init,sb_audio_play,sb_audio_set_charge,sb_audio_shutdown]
+N SM desktopexamples/sunbell_assets/bake_meshes.py sunbell_sculta_baker [main]
+E SB->SS,SA,SM,P,V

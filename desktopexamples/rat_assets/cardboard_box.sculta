@@ -1,0 +1,33 @@
+# Classic stealth cardboard hiding box (~1.35m wide x 1.25m deep x 0.95m tall)
+def m_kraft(x) = x | mat("box_kraft", color=(0.74, 0.54, 0.34), roughness=0.88)
+def m_inner(x) = x | mat("box_inner", color=(0.50, 0.35, 0.21), roughness=0.92)
+def m_tape(x) = x | mat("box_tape", color=(0.52, 0.36, 0.20), roughness=0.58)
+def m_tape_l(x) = x | mat("box_tape_light", color=(0.82, 0.68, 0.46), roughness=0.52)
+
+W = 1.16
+D = 1.06
+H = 0.72
+T = 0.048
+
+# Hollow box walls with front peek slot cut cleanly through -Y wall (floor inset to avoid coplanar z-fighting)
+wall_floor = box(W - 2 * T, D - 2 * T, T) | move(0, 0, T / 2) | m_inner() | flat()
+wall_back = box(W, T, H) | move(0, D / 2 - T / 2, H / 2) | m_kraft() | flat()
+wall_left = box(T, D - 2 * T, H) | move(-W / 2 + T / 2, 0, H / 2) | m_kraft() | flat()
+wall_right = box(T, D - 2 * T, H) | move(W / 2 - T / 2, 0, H / 2) | m_kraft() | flat()
+
+# Cute rounded peek slot cutout in front wall (-Y)
+_peek_hole = slot2d(0.46, 0.145, segs=10) | extrude2d(-0.10, 0.10, plane="xz") | move(0, -D / 2 + T / 2, H * 0.62)
+wall_front = box(W, T, H) | move(0, -D / 2 + T / 2, H / 2) | cut(_peek_hole) | m_kraft() | flat()
+
+# Top angled outward flaps (hinged at z = H)
+flap_front = box(W - 0.04, 0.40, T * 0.72) | move(0, -0.20, 0) | rot(-50, 0, 0) | move(0, -D / 2 + 0.01, H - 0.005) | m_kraft() | flat()
+flap_back = box(W - 0.04, 0.42, T * 0.72) | move(0, 0.21, 0) | rot(38, 0, 0) | move(0, D / 2 - 0.01, H - 0.005) | m_kraft() | flat()
+flap_left = box(0.36, D - 0.04, T * 0.72) | move(-0.18, 0, 0) | rot(0, -44, 0) | move(-W / 2 + 0.01, 0, H - 0.005) | m_kraft() | flat()
+flap_right = box(0.36, D - 0.04, T * 0.72) | move(0.18, 0, 0) | rot(0, 56, 0) | move(W / 2 - 0.01, 0, H - 0.005) | m_kraft() | flat()
+
+# Darker packing tape strips down back, sides, and corner label patch
+tape_back = box(0.14, 0.016, H * 0.86) | move(0, D / 2 + 0.004, H * 0.56) | m_tape() | flat()
+tape_left = box(0.016, 0.14, H * 0.52) | move(-W / 2 - 0.004, 0.0, H * 0.72) | m_tape() | flat()
+tape_right = box(0.016, 0.14, H * 0.52) | move(W / 2 + 0.004, 0.0, H * 0.72) | m_tape() | flat()
+tape_front = box(0.16, 0.016, 0.11) | move(0.36, -D / 2 - 0.004, H * 0.22) | m_tape_l() | flat()
+tape_front2 = box(0.20, 0.016, 0.06) | move(-0.34, -D / 2 - 0.004, H * 0.80) | m_tape() | flat()

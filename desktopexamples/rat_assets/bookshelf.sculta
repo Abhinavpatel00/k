@@ -1,0 +1,41 @@
+# Cozy chunky wooden bookshelf filled with colorful books
+def m_wood(x)  = x | mat("shelf_wood", color=(0.48, 0.30, 0.18), roughness=0.58)
+def m_back(x)  = x | mat("shelf_back", color=(0.30, 0.19, 0.13), roughness=0.75)
+def m_b1(x)    = x | mat("book_red", color=(0.82, 0.28, 0.30), roughness=0.70)
+def m_b2(x)    = x | mat("book_teal", color=(0.24, 0.64, 0.66), roughness=0.70)
+def m_b3(x)    = x | mat("book_gold", color=(0.94, 0.72, 0.24), roughness=0.68)
+def m_b4(x)    = x | mat("book_plum", color=(0.56, 0.34, 0.68), roughness=0.72)
+def m_b5(x)    = x | mat("book_sage", color=(0.40, 0.68, 0.44), roughness=0.72)
+
+back = box(1.90, 0.10, 2.35) | move(0, 0.24, 1.175) | m_back() | smooth(25)
+side_l = box(0.14, 0.60, 2.38) | bevel("all", 0.025, segs=1) | move(-0.92, 0, 1.19) | m_wood() | smooth(30)
+side_r = box(0.14, 0.60, 2.38) | bevel("all", 0.025, segs=1) | move( 0.92, 0, 1.19) | m_wood() | smooth(30)
+base = box(2.04, 0.68, 0.16) | bevel("all", 0.03, segs=1) | move(0, -0.02, 0.08) | m_wood() | smooth(30)
+s1 = box(1.88, 0.56, 0.10) | bevel("all", 0.02, segs=1) | move(0, 0, 0.74) | m_wood() | smooth(30)
+s2 = box(1.88, 0.56, 0.10) | bevel("all", 0.02, segs=1) | move(0, 0, 1.38) | m_wood() | smooth(30)
+s3 = box(1.88, 0.56, 0.10) | bevel("all", 0.02, segs=1) | move(0, 0, 1.96) | m_wood() | smooth(30)
+crown = box(2.12, 0.72, 0.18) | bevel("all", 0.035, segs=2) | move(0, -0.03, 2.36) | m_wood() | smooth(35)
+
+# Bottom shelf books
+bk01 = box(0.16, 0.40, 0.48) | bevel("all", 0.015, segs=1) | move(-0.68, -0.02, 0.40) | m_b1() | smooth(25)
+bk02 = box(0.18, 0.38, 0.42) | bevel("all", 0.015, segs=1) | move(-0.48, -0.03, 0.37) | m_b2() | smooth(25)
+bk03 = box(0.14, 0.41, 0.50) | bevel("all", 0.015, segs=1) | move(-0.29, -0.02, 0.41) | m_b3() | smooth(25)
+bk04 = box(0.18, 0.39, 0.44) | bevel("all", 0.015, segs=1) | rot(0, 14, 0) | move(-0.04, -0.02, 0.37) | m_b4() | smooth(25)
+bk05 = box(0.20, 0.40, 0.46) | bevel("all", 0.015, segs=1) | move( 0.48, -0.02, 0.39) | m_b5() | smooth(25)
+bk06 = box(0.16, 0.38, 0.40) | bevel("all", 0.015, segs=1) | move( 0.69, -0.02, 0.36) | m_b1() | smooth(25)
+
+# Middle shelf books
+bk07 = box(0.17, 0.38, 0.46) | bevel("all", 0.015, segs=1) | move(-0.64, -0.02, 1.02) | m_b3() | smooth(25)
+bk08 = box(0.15, 0.40, 0.42) | bevel("all", 0.015, segs=1) | move(-0.45, -0.02, 1.00) | m_b4() | smooth(25)
+bk09 = box(0.18, 0.39, 0.50) | bevel("all", 0.015, segs=1) | move(-0.25, -0.02, 1.04) | m_b1() | smooth(25)
+bk10 = box(0.16, 0.38, 0.44) | bevel("all", 0.015, segs=1) | move( 0.22, -0.02, 1.01) | m_b2() | smooth(25)
+bk11 = box(0.18, 0.38, 0.48) | bevel("all", 0.015, segs=1) | rot(0, -12, 0) | move( 0.44, -0.02, 1.02) | m_b5() | smooth(25)
+# Cute cheese-shaped bookend / globe
+jar = sphere(0.16, segs=10, rings=7) | move(0.68, -0.04, 0.95) | m_b3() | smooth(45)
+
+# Top shelf books
+bk12 = box(0.18, 0.39, 0.40) | bevel("all", 0.015, segs=1) | move(-0.56, -0.02, 1.63) | m_b5() | smooth(25)
+bk13 = box(0.16, 0.38, 0.44) | bevel("all", 0.015, segs=1) | move(-0.36, -0.02, 1.65) | m_b1() | smooth(25)
+bk14 = box(0.18, 0.39, 0.38) | bevel("all", 0.015, segs=1) | move(-0.16, -0.02, 1.62) | m_b2() | smooth(25)
+bk15 = box(0.50, 0.36, 0.14) | bevel("all", 0.015, segs=1) | move( 0.44, -0.02, 1.50) | m_b4() | smooth(25)
+bk16 = box(0.42, 0.34, 0.12) | bevel("all", 0.015, segs=1) | move( 0.44, -0.02, 1.63) | m_b3() | smooth(25)

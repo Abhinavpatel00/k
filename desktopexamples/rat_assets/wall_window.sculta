@@ -1,0 +1,11 @@
+# Cozy cottage wall window with twilight glowing glass
+def m_wood(x)  = x | mat("win_wood", color=(0.86, 0.78, 0.66), roughness=0.58)
+def m_glass(x) = x | mat("emissive_win", color=(0.46, 0.64, 0.94), roughness=0.18)
+
+glass = box(1.78, 0.06, 1.28) | move(0, 0.02, 0.74) | m_glass() | smooth(25)
+sill  = box(2.08, 0.28, 0.12) | bevel("all", 0.028, segs=1) | move(0, -0.08, 0.06) | m_wood() | smooth(30)
+top_f = box(2.02, 0.18, 0.12) | bevel("all", 0.025, segs=1) | move(0, -0.03, 1.40) | m_wood() | smooth(30)
+lft_f = box(0.14, 0.18, 1.42) | bevel("all", 0.025, segs=1) | move(-0.92, -0.03, 0.73) | m_wood() | smooth(30)
+rgt_f = box(0.14, 0.18, 1.42) | bevel("all", 0.025, segs=1) | move( 0.92, -0.03, 0.73) | m_wood() | smooth(30)
+m_v   = box(0.08, 0.14, 1.32) | bevel("all", 0.015, segs=1) | move(0, -0.02, 0.74) | m_wood() | smooth(25)
+m_h   = box(1.82, 0.14, 0.08) | bevel("all", 0.015, segs=1) | move(0, -0.02, 0.76) | m_wood() | smooth(25)

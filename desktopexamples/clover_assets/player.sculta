@@ -1,0 +1,67 @@
+# Cozy Gardener Player (Animal Crossing chibi proportions, front -Y, base z=0)
+def m_skin(x)   = x | mat("skin_warm",   color=(0.98, 0.82, 0.68), roughness=0.62)
+def m_hair(x)   = x | mat("hair_chestnut", color=(0.44, 0.27, 0.17), roughness=0.68)
+def m_shirt(x)  = x | mat("shirt_cream", color=(0.98, 0.94, 0.84), roughness=0.76)
+def m_denim(x)  = x | mat("overall_sage", color=(0.34, 0.62, 0.44), roughness=0.78)
+def m_hat(x)    = x | mat("hat_straw",   color=(0.95, 0.82, 0.48), roughness=0.74)
+def m_ribbon(x) = x | mat("ribbon_coral", color=(0.92, 0.42, 0.36), roughness=0.66)
+def m_boot(x)   = x | mat("boot_brown",  color=(0.46, 0.28, 0.16), roughness=0.68)
+def m_eye(x)    = x | mat("eye_dark",    color=(0.08, 0.07, 0.11), roughness=0.06)
+def m_shine(x)  = x | mat("eye_shine",   color=(1.00, 1.00, 1.00), roughness=0.04)
+def m_blush(x)  = x | mat("blush_pink",  color=(1.00, 0.44, 0.54), roughness=0.40)
+def m_brass(x)  = x | mat("brass_btn",   color=(0.94, 0.78, 0.28), metallic=0.8, roughness=0.28)
+def m_pack(x)   = x | mat("pack_tan",    color=(0.76, 0.52, 0.30), roughness=0.76)
+
+# Boots & stubby legs
+boot_l = sphere(0.11, segs=12, rings=8) | scale(0.95, 1.25, 0.78) | move(-0.13, -0.03, 0.085) | m_boot() | smooth(50)
+boot_r = sphere(0.11, segs=12, rings=8) | scale(0.95, 1.25, 0.78) | move( 0.13, -0.03, 0.085) | m_boot() | smooth(50)
+leg_l  = cylinder(0.082, 0.20, segs=12) | move(-0.13, 0.0, 0.21) | m_denim() | smooth(45)
+leg_r  = cylinder(0.082, 0.20, segs=12) | move( 0.13, 0.0, 0.21) | m_denim() | smooth(45)
+
+# Plump torso in sage overalls over cream tee
+torso = revolve([
+    (0.001, 0.24), (0.22, 0.26), (0.27, 0.40), (0.25, 0.56), (0.19, 0.68), (0.001, 0.72)
+], segs=18) | m_denim() | smooth(55)
+shirt_top = revolve([
+    (0.001, 0.56), (0.22, 0.58), (0.20, 0.68), (0.14, 0.74), (0.001, 0.76)
+], segs=16) | m_shirt() | smooth(50)
+strap_l = box(0.065, 0.22, 0.14) | move(-0.11, -0.05, 0.62) | m_denim() | flat()
+strap_r = box(0.065, 0.22, 0.14) | move( 0.11, -0.05, 0.62) | m_denim() | flat()
+btn_l = sphere(0.028, segs=8, rings=6) | move(-0.11, -0.175, 0.56) | m_brass() | smooth(45)
+btn_r = sphere(0.028, segs=8, rings=6) | move( 0.11, -0.175, 0.56) | m_brass() | smooth(45)
+
+# Cozy backpack
+pack = box(0.28, 0.16, 0.28) | bevel("all", 0.05, segs=2) | move(0.0, 0.25, 0.49) | m_pack() | smooth(45)
+
+# Arms & round hands (angled down outward)
+arm_l = cylinder(0.068, 0.24, segs=10) | rot(0,  34, 0) | move(-0.27, 0.0, 0.52) | m_shirt() | smooth(45)
+arm_r = cylinder(0.068, 0.24, segs=10) | rot(0, -34, 0) | move( 0.27, 0.0, 0.52) | m_shirt() | smooth(45)
+hand_l = sphere(0.072, segs=10, rings=7) | move(-0.35, -0.01, 0.41) | m_skin() | smooth(50)
+hand_r = sphere(0.072, segs=10, rings=7) | move( 0.35, -0.01, 0.41) | m_skin() | smooth(50)
+
+# Big cute chibi head
+head = sphere(0.32, segs=22, rings=15) | scale(1.04, 0.98, 0.96) | move(0.0, 0.0, 1.00) | m_skin() | smooth(60)
+hair_back = sphere(0.325, segs=20, rings=12) | scale(1.05, 0.98, 0.90) | move(0.0, 0.04, 1.06) | m_hair() | smooth(55)
+bangs_l = sphere(0.14, segs=12, rings=8) | scale(1.15, 0.72, 0.72) | move(-0.15, -0.23, 1.18) | m_hair() | smooth(50)
+bangs_r = sphere(0.14, segs=12, rings=8) | scale(1.15, 0.72, 0.72) | move( 0.15, -0.23, 1.18) | m_hair() | smooth(50)
+
+# Straw sun hat with coral ribbon!
+brim = revolve([
+    (0.18, 1.24), (0.48, 1.22), (0.50, 1.24), (0.48, 1.27), (0.20, 1.30)
+], segs=24) | m_hat() | smooth(55)
+crown = revolve([
+    (0.001, 1.27), (0.29, 1.27), (0.27, 1.40), (0.22, 1.49), (0.001, 1.52)
+], segs=22) | m_hat() | smooth(55)
+ribbon = revolve([
+    (0.285, 1.28), (0.296, 1.29), (0.288, 1.35), (0.275, 1.35)
+], segs=22) | m_ribbon() | smooth(50)
+
+# Cute expressive face (-Y front)
+eye_l = sphere(0.048, segs=10, rings=8) | scale(0.92, 0.55, 1.22) | move(-0.115, -0.292, 0.99) | m_eye() | smooth(55)
+eye_r = sphere(0.048, segs=10, rings=8) | scale(0.92, 0.55, 1.22) | move( 0.115, -0.292, 0.99) | m_eye() | smooth(55)
+shine_l = sphere(0.017, segs=8, rings=6) | move(-0.100, -0.316, 1.015) | m_shine() | smooth(50)
+shine_r = sphere(0.017, segs=8, rings=6) | move( 0.130, -0.316, 1.015) | m_shine() | smooth(50)
+blush_l = sphere(0.046, segs=10, rings=6) | scale(1.3, 0.35, 0.65) | move(-0.185, -0.262, 0.93) | m_blush() | smooth(50)
+blush_r = sphere(0.046, segs=10, rings=6) | scale(1.3, 0.35, 0.65) | move( 0.185, -0.262, 0.93) | m_blush() | smooth(50)
+nose = sphere(0.032, segs=8, rings=6) | scale(1.1, 0.85, 0.85) | move(0.0, -0.318, 0.945) | m_skin() | smooth(50)
+smile = sphere(0.026, segs=8, rings=6) | scale(1.4, 0.35, 0.6) | move(0.0, -0.304, 0.885) | m_ribbon() | smooth(45)

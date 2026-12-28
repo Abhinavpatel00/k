@@ -2,3 +2,6 @@
 /mobile/build/
 /mobile/android_demo/build/
 /compile_commands.json
+
+# local recordings
+/recording_*

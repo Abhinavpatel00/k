@@ -1,0 +1,12 @@
+# Ripe Staked Tomato Vine Crop
+def m_wood(x) = x | mat("wood_stake", color=(0.56, 0.38, 0.22), roughness=0.80)
+def m_leaf(x) = x | mat("leaf_vine",  color=(0.24, 0.64, 0.30), roughness=0.68)
+def m_red(x)  = x | mat("tomato_red", color=(0.94, 0.22, 0.18), roughness=0.32)
+
+stake = cylinder(0.04, 1.02, segs=6) | move(0, 0, 0.51) | m_wood() | flat()
+f1 = icosphere(0.28, subdiv=1) | scale(1.1, 1.1, 0.9) | move( 0.00, 0.00, 0.40) | m_leaf() | smooth(45)
+f2 = icosphere(0.25, subdiv=1) | scale(1.05, 1.05, 0.85) | move( 0.05, 0.04, 0.70) | m_leaf() | smooth(45)
+t1 = sphere(0.125, segs=10, rings=8) | move(-0.22, -0.18, 0.38) | m_red() | smooth(55)
+t2 = sphere(0.130, segs=10, rings=8) | move( 0.20, -0.20, 0.58) | m_red() | smooth(55)
+t3 = sphere(0.115, segs=10, rings=8) | move(-0.14,  0.22, 0.72) | m_red() | smooth(55)
+t4 = sphere(0.110, segs=10, rings=8) | move( 0.18,  0.18, 0.32) | m_red() | smooth(55)

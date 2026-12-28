@@ -1,0 +1,11 @@
+# Stylized curved Ghibli grass tuft (3-blade cluster, base at z=0, wind-swayed via leaf_*)
+def m_g1(x) = x | mat("leaf_grass_deep", color=(0.24, 0.66, 0.30), roughness=0.70)
+def m_g2(x) = x | mat("leaf_grass_sun",  color=(0.48, 0.84, 0.34), roughness=0.64)
+
+def blade(h, w, lean, yaw) = extrude2d([(-w, 0), (w, 0), (w*0.5, h*0.55), (0, h)], -0.022, 0.022, plane="xz") | deform("bend", axis=z, angle=lean, subdivs=2) | rot(0, 0, yaw)
+
+b1 = blade(0.68, 0.085, 22, 0)   | m_g1() | smooth(40)
+b2 = blade(0.56, 0.078, 28, 72)  | move(0.08, 0.04, 0) | m_g2() | smooth(40)
+b3 = blade(0.76, 0.090, 18, 148) | move(-0.07, 0.06, 0) | m_g1() | smooth(40)
+b4 = blade(0.48, 0.072, 32, 220) | move(-0.09, -0.05, 0) | m_g2() | smooth(40)
+b5 = blade(0.60, 0.080, 25, 295) | move(0.06, -0.08, 0) | m_g1() | smooth(40)

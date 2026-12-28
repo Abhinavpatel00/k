@@ -1,0 +1,42 @@
+# Cozy Storybook Ranch Cottage (cream plaster, terracotta roof, warm glowing windows)
+def m_wall(x)   = x | mat("plaster_cream", color=(0.98, 0.93, 0.84), roughness=0.80)
+def m_base(x)   = x | mat("stone_base",    color=(0.56, 0.54, 0.52), roughness=0.88)
+def m_roof(x)   = x | mat("roof_terra",    color=(0.86, 0.36, 0.28), roughness=0.66)
+def m_wood(x)   = x | mat("wood_dark",     color=(0.44, 0.28, 0.18), roughness=0.76)
+def m_glow(x)   = x | mat("glow_window",   color=(1.00, 0.84, 0.44), roughness=0.22, emissive=(1.0, 0.72, 0.25))
+def m_brass(x)  = x | mat("brass_gold",    color=(0.94, 0.76, 0.24), metallic=0.85, roughness=0.25)
+
+# Stone foundation
+plinth = box(4.40, 3.60, 0.55) | bevel("top_rim", 0.05, segs=1) | move(0, 0, 0.275) | m_base() | flat()
+
+# Main cozy plaster walls
+walls = box(4.10, 3.30, 2.45) | bevel("vertical", 0.08, segs=1) | move(0, 0, 1.775) | m_wall() | smooth(25)
+
+# Pitched storybook gable roof built via extrude2d triangle (plane="yz")
+roof_prof = [(-2.35, 0.0), (2.35, 0.0), (0.0, 1.85)]
+roof = extrude2d(roof_prof, -2.55, 2.55, plane="yz") | bevel("all", 0.06, segs=1) | move(0, 0, 2.88) | m_roof() | flat()
+# Roof ridge beam
+ridge = box(5.25, 0.24, 0.20) | bevel("all", 0.04, segs=1) | move(0, 0, 4.72) | m_wood() | flat()
+
+# Timber corner posts
+corners = union([
+    box(0.24, 0.24, 2.50) | move(sx * 2.00, sy * 1.60, 1.78) | m_wood() | flat()
+    for sx in [-1, 1] for sy in [-1, 1]
+])
+
+# Stone chimney
+chimney = box(0.68, 0.68, 1.65) | bevel("all", 0.04, segs=1) | move(1.25, 0.65, 4.35) | m_base() | flat()
+chim_rim = box(0.84, 0.84, 0.18) | bevel("all", 0.03, segs=1) | move(1.25, 0.65, 5.18) | m_base() | flat()
+
+# Front arched wood door (-Y face)
+door = box(0.95, 0.14, 1.68) | bevel("top_rim", 0.10, segs=2) | move(-0.65, -1.66, 1.38) | m_wood() | smooth(30)
+knob = sphere(0.065, segs=10, rings=7) | move(-0.32, -1.75, 1.30) | m_brass() | smooth(50)
+step = box(1.30, 0.62, 0.24) | bevel("top_rim", 0.03, segs=1) | move(-0.65, -1.96, 0.12) | m_base() | flat()
+
+# Cozy glowing windows
+win_f_frame = box(0.98, 0.14, 0.92) | bevel("all", 0.03, segs=1) | move(0.95, -1.65, 1.85) | m_wood() | flat()
+win_f_glass = box(0.76, 0.16, 0.70) | move(0.95, -1.66, 1.85) | m_glow() | flat()
+win_l_frame = box(0.14, 0.98, 0.92) | bevel("all", 0.03, segs=1) | move(-2.05, 0.0, 1.92) | m_wood() | flat()
+win_l_glass = box(0.16, 0.76, 0.70) | move(-2.06, 0.0, 1.92) | m_glow() | flat()
+win_r_frame = box(0.14, 0.98, 0.92) | bevel("all", 0.03, segs=1) | move(2.05, 0.0, 1.92) | m_wood() | flat()
+win_r_glass = box(0.16, 0.76, 0.70) | move(2.06, 0.0, 1.92) | m_glow() | flat()

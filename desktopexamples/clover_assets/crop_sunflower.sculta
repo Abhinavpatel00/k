@@ -1,0 +1,17 @@
+# Ripe Sunny Sunflower Crop
+def m_stem(x) = x | mat("leaf_stem",  color=(0.28, 0.68, 0.30), roughness=0.70)
+def m_ctr(x)  = x | mat("sun_brown",  color=(0.36, 0.22, 0.12), roughness=0.84)
+def m_pet(x)  = x | mat("sun_yellow", color=(1.00, 0.82, 0.18), roughness=0.52)
+
+stem = cylinder(0.052, 0.92, segs=8) | move(0, 0, 0.46) | m_stem() | smooth(40)
+l1   = sphere(0.18, segs=10, rings=7) | scale(1.4, 0.72, 0.24) | rot(0, -24, 0) | move(-0.18, 0, 0.42) | m_stem() | smooth(45)
+l2   = sphere(0.18, segs=10, rings=7) | scale(1.4, 0.72, 0.24) | rot(0,  24, 0) | move( 0.18, 0, 0.52) | m_stem() | smooth(45)
+ctr  = sphere(0.22, segs=12, rings=9) | scale(1.0, 0.52, 1.0) | move(0, -0.04, 0.96) | m_ctr() | smooth(50)
+p0   = sphere(0.12, segs=8, rings=6) | scale(0.75, 0.35, 1.55) | move( 0.00, -0.03, 1.24) | m_pet() | smooth(45)
+p1   = sphere(0.12, segs=8, rings=6) | scale(0.75, 0.35, 1.55) | move( 0.00, -0.03, 0.68) | m_pet() | smooth(45)
+p2   = sphere(0.12, segs=8, rings=6) | scale(1.55, 0.35, 0.75) | move( 0.28, -0.03, 0.96) | m_pet() | smooth(45)
+p3   = sphere(0.12, segs=8, rings=6) | scale(1.55, 0.35, 0.75) | move(-0.28, -0.03, 0.96) | m_pet() | smooth(45)
+p4   = sphere(0.11, segs=8, rings=6) | scale(1.15, 0.35, 1.15) | move( 0.20, -0.03, 1.16) | m_pet() | smooth(45)
+p5   = sphere(0.11, segs=8, rings=6) | scale(1.15, 0.35, 1.15) | move(-0.20, -0.03, 1.16) | m_pet() | smooth(45)
+p6   = sphere(0.11, segs=8, rings=6) | scale(1.15, 0.35, 1.15) | move( 0.20, -0.03, 0.76) | m_pet() | smooth(45)
+p7   = sphere(0.11, segs=8, rings=6) | scale(1.15, 0.35, 1.15) | move(-0.20, -0.03, 0.76) | m_pet() | smooth(45)

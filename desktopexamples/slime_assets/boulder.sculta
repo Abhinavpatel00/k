@@ -1,0 +1,7 @@
+# Stylized Mossy River Boulder
+def m_stone(x) = x | mat("stone_cool", color=(0.56, 0.58, 0.62), roughness=0.84)
+def m_moss(x)  = x | mat("moss_soft",  color=(0.36, 0.72, 0.36), roughness=0.78)
+
+rock = icosphere(0.82, subdiv=2) | scale(1.25, 1.02, 0.68) | deform("noise", amount=0.08, scale=1.4, octaves=3, seed=7) | align_z0(0) | m_stone() | smooth(32)
+moss_cap = icosphere(0.66, subdiv=2) | scale(1.22, 0.96, 0.32) | move(-0.08, -0.06, 0.72) | deform("noise", amount=0.05, scale=1.8, octaves=3, seed=13) | m_moss() | smooth(45)
+pebble = icosphere(0.28, subdiv=1) | scale(1.18, 0.92, 0.62) | move(0.78, -0.32, 0.14) | align_z0(0) | m_stone() | smooth(32)

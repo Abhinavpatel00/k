@@ -1,0 +1,22 @@
+# Mossglade — Slender Storybook Cypress Tree
+units("m")
+
+def m_bark(_m)  = mat(_m, "bark",  color=(0.35, 0.24, 0.16), roughness=0.92)
+def m_leaf1(_m) = mat(_m, "leaf1", color=(0.18, 0.36, 0.20), roughness=0.82)
+def m_leaf2(_m) = mat(_m, "leaf2", color=(0.28, 0.48, 0.24), roughness=0.78)
+
+trunk = cone(0.20, 0.10, 0.90, segs=7, z0=0.0) | m_bark()
+
+body_a = (
+    [cone(0.64, 0.44, 1.35, segs=9, z0=0.68),
+     cone(0.54, 0.28, 1.45, segs=9, z0=1.78),
+     cone(0.36, 0.06, 1.25, segs=8, z0=2.95)]
+    | m_leaf1()
+)
+body_b = (
+    [icosphere(0.46, subdiv=1) | scale(0.92, 0.92, 1.15) | move(0.16, 0.10, 1.55),
+     icosphere(0.36, subdiv=1) | scale(0.88, 0.88, 1.20) | move(-0.14, -0.10, 2.45)]
+    | m_leaf2()
+)
+
+assert grounded(trunk, 0.0, 1e-3), "cypress trunk grounded"

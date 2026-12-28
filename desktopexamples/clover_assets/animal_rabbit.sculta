@@ -1,0 +1,47 @@
+# Clover the Rabbit Villager (cream bunny, sage cozy scarf, tall pink-lined ears, fluffy tail)
+def m_fur(x)   = x | mat("fur_cream",  color=(0.98, 0.95, 0.89), roughness=0.78)
+def m_earin(x) = x | mat("ear_pink",   color=(0.98, 0.72, 0.76), roughness=0.65)
+def m_scarf(x) = x | mat("scarf_sage", color=(0.36, 0.70, 0.50), roughness=0.76)
+def m_dress(x) = x | mat("dress_mint", color=(0.66, 0.86, 0.74), roughness=0.74)
+def m_eye(x)   = x | mat("eye_dark",   color=(0.08, 0.07, 0.11), roughness=0.06)
+def m_shine(x) = x | mat("eye_shine",  color=(1.00, 1.00, 1.00), roughness=0.04)
+def m_nose(x)  = x | mat("nose_pink",  color=(0.98, 0.54, 0.64), roughness=0.42)
+def m_blush(x) = x | mat("blush_rose", color=(1.00, 0.48, 0.60), roughness=0.40)
+
+# Feet & body
+foot_l = sphere(0.10, segs=12, rings=8) | scale(0.95, 1.35, 0.72) | move(-0.12, -0.04, 0.072) | m_fur() | smooth(50)
+foot_r = sphere(0.10, segs=12, rings=8) | scale(0.95, 1.35, 0.72) | move( 0.12, -0.04, 0.072) | m_fur() | smooth(50)
+torso = revolve([
+    (0.001, 0.14), (0.24, 0.16), (0.29, 0.30), (0.26, 0.48), (0.20, 0.62), (0.001, 0.66)
+], segs=18) | m_dress() | smooth(55)
+tail = sphere(0.115, segs=12, rings=9) | move(0.0, 0.28, 0.28) | m_fur() | smooth(55)
+
+# Arms
+arm_l = sphere(0.085, segs=10, rings=8) | scale(0.85, 0.90, 1.55) | rot(0, -28, 0) | move(-0.27, -0.02, 0.46) | m_fur() | smooth(50)
+arm_r = sphere(0.085, segs=10, rings=8) | scale(0.85, 0.90, 1.55) | rot(0,  28, 0) | move( 0.27, -0.02, 0.46) | m_fur() | smooth(50)
+
+# Cozy sage scarf + hanging tail
+scarf = revolve([
+    (0.18, 0.59), (0.25, 0.61), (0.25, 0.69), (0.18, 0.71)
+], segs=18) | m_scarf() | smooth(50)
+scarf_end = box(0.10, 0.05, 0.22) | bevel("all", 0.02, segs=1) | rot(14, -10, 0) | move(0.12, -0.22, 0.53) | m_scarf() | smooth(40)
+
+# Head
+head = sphere(0.30, segs=22, rings=15) | scale(1.06, 0.96, 0.95) | move(0.0, 0.0, 0.94) | m_fur() | smooth(60)
+cheek_l = sphere(0.15, segs=12, rings=8) | scale(1.05, 0.86, 0.82) | move(-0.18, -0.04, 0.87) | m_fur() | smooth(55)
+cheek_r = sphere(0.15, segs=12, rings=8) | scale(1.05, 0.86, 0.82) | move( 0.18, -0.04, 0.87) | m_fur() | smooth(55)
+
+# Tall adorable bunny ears (slight outward tilt + pink inner)
+ear_l = sphere(0.105, segs=14, rings=10) | scale(0.92, 0.48, 2.75) | rot(6, -12, 0) | move(-0.15, 0.02, 1.38) | m_fur() | smooth(55)
+ear_r = sphere(0.105, segs=14, rings=10) | scale(0.92, 0.48, 2.75) | rot(6,  14, 0) | move( 0.15, 0.02, 1.38) | m_fur() | smooth(55)
+earin_l = sphere(0.068, segs=10, rings=8) | scale(0.82, 0.30, 2.25) | rot(6, -12, 0) | move(-0.15, -0.028, 1.38) | m_earin() | smooth(50)
+earin_r = sphere(0.068, segs=10, rings=8) | scale(0.82, 0.30, 2.25) | rot(6,  14, 0) | move( 0.15, -0.028, 1.38) | m_earin() | smooth(50)
+
+# Expressive face (-Y front)
+eye_l = sphere(0.046, segs=10, rings=8) | scale(0.95, 0.56, 1.18) | move(-0.125, -0.275, 0.96) | m_eye() | smooth(55)
+eye_r = sphere(0.046, segs=10, rings=8) | scale(0.95, 0.56, 1.18) | move( 0.125, -0.275, 0.96) | m_eye() | smooth(55)
+shine_l = sphere(0.017, segs=8, rings=6) | move(-0.110, -0.298, 0.985) | m_shine() | smooth(50)
+shine_r = sphere(0.017, segs=8, rings=6) | move( 0.140, -0.298, 0.985) | m_shine() | smooth(50)
+nose = sphere(0.032, segs=8, rings=6) | scale(1.25, 0.80, 0.85) | move(0.0, -0.298, 0.905) | m_nose() | smooth(50)
+blush_l = sphere(0.048, segs=10, rings=6) | scale(1.30, 0.35, 0.65) | move(-0.20, -0.245, 0.89) | m_blush() | smooth(50)
+blush_r = sphere(0.048, segs=10, rings=6) | scale(1.30, 0.35, 0.65) | move( 0.20, -0.245, 0.89) | m_blush() | smooth(50)

@@ -517,6 +517,7 @@ MU_STATIC_ASSERT(sizeof(QueryPool) == 8, "8B handle");
 #endif
 
 typedef struct Ctx Ctx;
+struct MuVkCapture;
 
 /* ----------------------------------------------------------------------- */
 /* Public descriptors                                                      */
@@ -975,6 +976,7 @@ typedef struct FrameState {
     uint64_t         vertex_tail;
     uint64_t         staging_tail;
     uint32_t         acquired_image;  /* UINT32_MAX = offscreen/none */
+    bool             capture;         /* read back presented image in frame_end */
     bool             has_previous_submission;
     bool             submitted;
     bool             presented;
@@ -1153,6 +1155,7 @@ struct Ctx {
     RingState                   rings;
     UploadQueue                 uploads;
     CtxRuntime                  runtime;
+    struct MuVkCapture         *capture; /* lazily allocated presented-frame readback */
 #if MU_VK_PROFILE
     struct MuVkProf            *prof;
 #endif
@@ -1241,6 +1244,23 @@ bool vertex_push(Ctx *c, const void *src, uint64_t size_bytes, uint32_t alignmen
 Cmd      *frame_begin(Ctx *c, ImageView *out_view);
 GpuStatus frame_end(Ctx *c);
 GpuStatus frame_abort(Ctx *c); /* resets main CB; prologue CB still submits uploads */
+
+/* Presented-frame readback (recording / screenshots).
+ * Call frame_capture_request between frames to arm a copy of the next presented
+ * swapchain image. After frame_end, frame_capture_read waits for that frame and
+ * returns mapped pixels. data is valid until the same frame slot is captured
+ * again or the swapchain is resized. */
+typedef struct FramePixels {
+    const uint8_t *data;
+    uint32_t       width, height;
+    uint32_t       row_pitch_bytes;
+    Format         format;
+    uint64_t       timeline;
+} FramePixels;
+
+GpuStatus frame_capture_request(Ctx *c);
+bool      frame_capture_pending(const Ctx *c);
+GpuStatus frame_capture_read(Ctx *c, FramePixels *out);
 
 /* Barriers, passes (auto full-area viewport/scissor w/ negative-Y flip) & transfers. */
 void cmd_barrier(Cmd *c, const BarrierDesc *desc);

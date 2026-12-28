@@ -1,0 +1,80 @@
+# Sunbeam Vale — Terraced Vegan Herb & Grain Farm Grove
+units("m")
+
+def m_stone(_m) = mat(_m, "stone", color=(0.75, 0.69, 0.59), roughness=0.88)
+def m_soil(_m) = mat(_m, "soil",  color=(0.38, 0.26, 0.17), roughness=0.95)
+def m_wood(_m) = mat(_m, "wood",  color=(0.48, 0.31, 0.18), roughness=0.74)
+def m_leaf(_m) = mat(_m, "leaf",  color=(0.30, 0.56, 0.26), roughness=0.72)
+def m_fig(_m) = mat(_m, "fig",   color=(0.66, 0.24, 0.44), roughness=0.58)
+def m_wheat(_m) = mat(_m, "wheat", color=(0.88, 0.72, 0.30), roughness=0.78)
+def m_tile(_m) = mat(_m, "tile",  color=(0.76, 0.38, 0.24), roughness=0.68)
+def m_brass(_m) = mat(_m, "brass", color=(0.84, 0.65, 0.28), metallic=0.80, roughness=0.30)
+
+# Raised limestone farm bed terrace
+base = (
+    box(1.92, 1.92, 0.22, z0=0.0)
+    | bevel(top_rim, 0.05, segs=1)
+    | m_stone()
+)
+
+# Two dark rich soil planter troughs
+soil_beds = (
+    [box(1.60, 0.66, 0.14, at=(0.0, -0.44, 0.0), z0=0.18),
+     box(1.60, 0.66, 0.14, at=(0.0, 0.44, 0.0), z0=0.18)]
+    | m_soil()
+)
+
+# Wooden border rails
+rails = (
+    [box(1.70, 0.09, 0.16, at=(0.0, -0.80, 0.0), z0=0.22),
+     box(1.70, 0.09, 0.16, at=(0.0, -0.08, 0.0), z0=0.22),
+     box(1.70, 0.09, 0.16, at=(0.0, 0.08, 0.0), z0=0.22),
+     box(1.70, 0.09, 0.16, at=(0.0, 0.80, 0.0), z0=0.22)]
+    | m_wood()
+)
+
+# Lush faceted herb rows (front bed)
+herb_tufts = (
+    [icosphere(0.20, subdiv=1) | scale(1.0, 0.85, 0.72) | move(-0.54 + i * 0.36, -0.44, 0.38) for i in range(4)]
+    | m_leaf()
+)
+
+# Back bed golden oat/fig shrubs
+back_crops = (
+    [icosphere(0.22, subdiv=1) | scale(1.1, 0.9, 1.0) | move(-0.52 + i * 0.52, 0.44, 0.42) for i in range(3)]
+    | m_wheat()
+)
+
+# Tiny plump purple figs tucked into front shrubs
+figs = (
+    [sphere(0.075, segs=8, rings=6, at=(-0.56 + i * 0.36, -0.34, 0.46)) for i in range(4)]
+    | m_fig()
+)
+
+# Arched timber trellis over back bed
+trellis_posts = (
+    [box(0.09, 0.09, 1.15, at=(-0.80, 0.74, 0.0), z0=0.22),
+     box(0.09, 0.09, 1.15, at=(0.80, 0.74, 0.0), z0=0.22),
+     box(0.09, 0.09, 1.15, at=(-0.80, 0.12, 0.0), z0=0.22),
+     box(0.09, 0.09, 1.15, at=(0.80, 0.12, 0.0), z0=0.22)]
+    | m_wood()
+)
+trellis_top = (
+    [box(1.76, 0.08, 0.07, at=(0.0, 0.16 + i * 0.19, 0.0), z0=1.34) for i in range(4)]
+    | m_wood()
+)
+trellis_vines = (
+    [icosphere(0.26, subdiv=1) | scale(1.3, 1.2, 0.45) | move(-0.42, 0.44, 1.46),
+     icosphere(0.24, subdiv=1) | scale(1.4, 1.1, 0.45) | move(0.36, 0.40, 1.46)]
+    | m_leaf()
+)
+
+# Terracotta amphora water jug & brass watering valve
+amphora = (
+    revolve([(0.0, 0.0), (0.14, 0.0), (0.20, 0.22), (0.12, 0.42), (0.14, 0.50), (0.09, 0.52)], segs=12)
+    | move(0.76, -0.44, 0.22)
+    | m_tile()
+)
+valve = cyl(0.05, 0.16, segs=8, at=(0.76, -0.44, 0.0), z0=0.72) | m_brass()
+
+assert grounded(base, 0.0, 1e-3), "farm base grounded"

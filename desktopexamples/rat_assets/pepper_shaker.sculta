@@ -1,0 +1,8 @@
+# Chunky retro red pepper shaker for Pepper-Cone power-up
+def m_body(x) = x | mat("pep_body", color=(0.86, 0.24, 0.22), roughness=0.38)
+def m_cap(x)  = x | mat("pep_cap", color=(0.88, 0.90, 0.94), roughness=0.22, metallic=0.8)
+def m_band(x) = x | mat("emissive_pep", color=(1.0, 0.66, 0.18), roughness=0.45)
+
+shaker = revolve([(0.0,0.0),(0.19,0.0),(0.24,0.10),(0.21,0.44),(0.15,0.54),(0.0,0.54)], segs=12) | m_body() | smooth(45)
+band = torus(0.22, 0.036, segs=12, rings=6) | move(0, 0, 0.28) | m_band() | smooth(40)
+cap = sphere(0.17, segs=12, rings=7) | scale(1.0, 1.0, 0.72) | move(0, 0, 0.57) | m_cap() | smooth(45)

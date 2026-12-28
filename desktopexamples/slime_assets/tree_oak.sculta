@@ -1,0 +1,22 @@
+# Stylized Ghibli Oak Tree (~4.8m tall, layered fluffy puff canopy)
+def m_bark(x)  = x | mat("bark_warm",  color=(0.46, 0.30, 0.20), roughness=0.88)
+def m_leaf1(x) = x | mat("leaf_deep",  color=(0.22, 0.62, 0.34), roughness=0.72)
+def m_leaf2(x) = x | mat("leaf_mid",   color=(0.34, 0.76, 0.38), roughness=0.68)
+def m_leaf3(x) = x | mat("leaf_sun",   color=(0.56, 0.86, 0.40), roughness=0.64)
+
+trunk = revolve([
+    (0.001, 0.00), (0.56, 0.00), (0.42, 0.35), (0.31, 1.05),
+    (0.26, 1.85),  (0.22, 2.55), (0.001, 2.75)
+], segs=12) | m_bark() | smooth(40)
+
+branch_l = cone(0.16, 0.09, 1.15, segs=8) | rot(12, -48, 0) | move(-0.22, 0.0, 2.05) | m_bark() | smooth(35)
+branch_r = cone(0.15, 0.08, 1.05, segs=8) | rot(-16, 44, 0) | move(0.20, 0.05, 2.15) | m_bark() | smooth(35)
+
+# Big lush layered puff canopy
+p0 = icosphere(1.25, subdiv=2) | scale(1.18, 1.10, 0.78) | move(0.0, 0.0, 3.25) | m_leaf1() | smooth(50)
+p1 = icosphere(0.95, subdiv=2) | scale(1.12, 1.06, 0.82) | move(-0.92, 0.25, 2.95) | m_leaf2() | smooth(50)
+p2 = icosphere(0.92, subdiv=2) | scale(1.08, 1.12, 0.80) | move(0.88, -0.22, 3.05) | m_leaf2() | smooth(50)
+p3 = icosphere(0.86, subdiv=2) | scale(1.10, 1.02, 0.78) | move(0.12, 0.88, 3.12) | m_leaf1() | smooth(50)
+p4 = icosphere(0.84, subdiv=2) | scale(1.06, 1.08, 0.76) | move(-0.18, -0.82, 3.08) | m_leaf2() | smooth(50)
+p5 = icosphere(0.92, subdiv=2) | scale(1.10, 1.08, 0.78) | move(0.08, 0.05, 4.08) | m_leaf3() | smooth(50)
+p6 = icosphere(0.62, subdiv=2) | scale(1.14, 1.04, 0.74) | move(-0.52, -0.35, 3.82) | m_leaf3() | smooth(50)

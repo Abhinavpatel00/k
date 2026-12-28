@@ -1,0 +1,43 @@
+# Sunbeam Vale — Matcha & Sourdough Roastery
+units("m")
+
+def m_cream(_m) = mat(_m, "cream",  color=(0.95, 0.90, 0.82), roughness=0.80)
+def m_stone(_m) = mat(_m, "stone",  color=(0.72, 0.68, 0.60), roughness=0.88)
+def m_matcha(_m) = mat(_m, "matcha", color=(0.38, 0.62, 0.36), roughness=0.68)
+def m_wood(_m) = mat(_m, "wood",   color=(0.46, 0.30, 0.18), roughness=0.72)
+def m_brass(_m) = mat(_m, "brass",  color=(0.88, 0.68, 0.28), metallic=0.85, roughness=0.26)
+def m_glow(_m) = mat(_m, "glow",   color=(1.00, 0.86, 0.54), roughness=0.25, emissive=(1.0, 0.80, 0.38))
+
+base = box(1.92, 1.92, 0.20, z0=0.0) | bevel(top_rim, 0.05, segs=1) | m_stone()
+
+# Octagonal-feeling roastery pavilion body
+body = (
+    box(1.52, 1.44, 1.32, at=(0.0, -0.10, 0.0), z0=0.20)
+    | bevel(vertical, 0.18, segs=1)
+    | m_cream()
+)
+
+# Curved matcha-tiled pagoda/barrel roof
+roof = (
+    cyl(1.06, 0.20, segs=8, at=(0.0, -0.10, 0.0), z0=1.50)
+    | add(cone(0.98, 0.18, 0.56, segs=8, at=(0.0, -0.10, 1.70)))
+    | m_matcha()
+)
+finial = sphere(0.12, segs=10, rings=8, at=(0.0, -0.10, 2.24)) | m_brass()
+
+# Brass matcha roasting drum mounted in front
+drum = (
+    cyl(0.28, 0.68, segs=12, axis="x", at=(0.0, 0.68, 0.88))
+    | m_brass()
+)
+drum_legs = (
+    [box(0.10, 0.14, 0.68, at=(-0.38, 0.68, 0.20), z0=0.20),
+     box(0.10, 0.14, 0.68, at=(0.38, 0.68, 0.20), z0=0.20)]
+    | m_wood()
+)
+
+# Glowing pastry display window
+display_win = box(0.76, 0.10, 0.42, at=(0.0, 0.62, 1.24)) | m_glow()
+display_sill = box(0.92, 0.18, 0.08, at=(0.0, 0.64, 1.00)) | m_wood()
+
+assert grounded(base, 0.0, 1e-3), "roastery base grounded"

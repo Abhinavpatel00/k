@@ -1,0 +1,25 @@
+# Mossglade — Stone Cottage Chimney & Terracotta Pot
+units("m")
+
+def m_stone(_m) = mat(_m, "stone", color=(0.74, 0.69, 0.62), roughness=0.90)
+def m_trim(_m)  = mat(_m, "trim",  color=(0.64, 0.59, 0.53), roughness=0.88)
+def m_pot(_m)   = mat(_m, "pot",   color=(0.72, 0.36, 0.25), roughness=0.76)
+
+stack = (
+    box(0.62, 0.62, 1.55, z0=0.0)
+    | bevel(top_rim, 0.03, segs=1)
+    | m_stone()
+)
+crown = (
+    box(0.76, 0.76, 0.14, z0=1.50)
+    | bevel(top_rim, 0.03, segs=1)
+    | add(box(0.68, 0.68, 0.10, z0=1.62) | bevel(top_rim, 0.02, segs=1))
+    | m_trim()
+)
+pot = (
+    cyl(0.15, 0.36, segs=10, z0=1.70)
+    | add(cyl(0.19, 0.07, segs=10, z0=2.02))
+    | m_pot()
+)
+
+assert grounded(stack, 0.0, 1e-3), "chimney stack grounded"

@@ -1,0 +1,11 @@
+# Soft Layered Cozy Pine Tree
+def m_bark(x) = x | mat("bark_warm", color=(0.42, 0.27, 0.18), roughness=0.88)
+def m_p1(x)   = x | mat("leaf_pine1", color=(0.18, 0.48, 0.34), roughness=0.74)
+def m_p2(x)   = x | mat("leaf_pine2", color=(0.24, 0.58, 0.38), roughness=0.70)
+def m_p3(x)   = x | mat("leaf_pine3", color=(0.34, 0.68, 0.44), roughness=0.66)
+
+trunk = cone(0.42, 0.18, 1.85, segs=10) | move(0, 0, 0.92) | m_bark() | smooth(35)
+c1 = cone(1.75, 0.52, 1.95, segs=10) | move(0, 0, 2.25) | m_p1() | flat()
+c2 = cone(1.42, 0.40, 1.75, segs=10) | rot(0, 0, 18) | move(0, 0, 3.45) | m_p2() | flat()
+c3 = cone(1.06, 0.28, 1.55, segs=10) | move(0, 0, 4.55) | m_p2() | flat()
+c4 = cone(0.68, 0.04, 1.35, segs=10) | rot(0, 0, 18) | move(0, 0, 5.55) | m_p3() | flat()

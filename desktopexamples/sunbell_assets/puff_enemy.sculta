@@ -1,0 +1,23 @@
+# Mischief Storm-Puff Enemy (grumpy indigo cloud-sprite with curled horns & glowing eyes)
+def m_cloud(x) = x | mat("puff_indigo", color=(0.26, 0.25, 0.42), roughness=0.76)
+def m_belly(x) = x | mat("puff_slate",  color=(0.38, 0.36, 0.56), roughness=0.78)
+def m_horn(x)  = x | mat("horn_dark",   color=(0.16, 0.14, 0.26), roughness=0.45)
+def m_glow(x)  = x | mat("glow_amber",  color=(1.00, 0.72, 0.18), roughness=0.14, emissive=(1.0, 0.62, 0.12))
+def m_brow(x)  = x | mat("brow_deep",   color=(0.14, 0.12, 0.22), roughness=0.55)
+
+# Billowy angry cloud cluster
+core   = sphere(0.46, segs=18, rings=12) | scale(1.12, 1.02, 0.90) | move(0.0, 0.0, 0.52) | m_cloud() | smooth(60)
+lobe_l = sphere(0.30, segs=14, rings=10) | move(-0.38, 0.06, 0.44) | m_belly() | smooth(60)
+lobe_r = sphere(0.30, segs=14, rings=10) | move( 0.38, 0.06, 0.44) | m_belly() | smooth(60)
+lobe_b = sphere(0.28, segs=12, rings=9)  | move( 0.0,  0.34, 0.48) | m_cloud() | smooth(60)
+lobe_t = sphere(0.26, segs=12, rings=9)  | scale(1.2, 0.95, 0.80) | move(0.0, 0.02, 0.84) | m_belly() | smooth(60)
+
+# Stubby mischievous horns
+horn_l = cone(0.11, 0.02, 0.30, segs=10) | rot(10, -28, 0) | move(-0.28, -0.08, 0.92) | m_horn() | smooth(45)
+horn_r = cone(0.11, 0.02, 0.30, segs=10) | rot(10,  28, 0) | move( 0.28, -0.08, 0.92) | m_horn() | smooth(45)
+
+# Glowing amber eyes & fierce furrowed brows (-Y front)
+eye_l  = sphere(0.088, segs=12, rings=8) | scale(1.0, 0.48, 0.82) | move(-0.18, -0.44, 0.54) | m_glow() | smooth(55)
+eye_r  = sphere(0.088, segs=12, rings=8) | scale(1.0, 0.48, 0.82) | move( 0.18, -0.44, 0.54) | m_glow() | smooth(55)
+brow_l = box(0.24, 0.08, 0.068) | rot(0,  22, 0) | move(-0.18, -0.45, 0.63) | m_brow() | flat()
+brow_r = box(0.24, 0.08, 0.068) | rot(0, -22, 0) | move( 0.18, -0.45, 0.63) | m_brow() | flat()

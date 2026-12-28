@@ -1,0 +1,48 @@
+# Giant cozy pastel ceramic teacup hiding spot (~1.3m wide x 1.1m tall)
+def m_mint(x) = x | mat("cup_mint", color=(0.58, 0.86, 0.80), roughness=0.22)
+def m_cream(x) = x | mat("cup_cream", color=(0.98, 0.94, 0.86), roughness=0.25)
+def m_gold(x) = x | mat("cup_gold", color=(0.95, 0.78, 0.30), metallic=0.78, roughness=0.25)
+def m_inner(x) = x | mat("cup_inner", color=(0.86, 0.92, 0.88), roughness=0.28)
+def m_saucer(x) = x | mat("cup_saucer", color=(0.98, 0.95, 0.88), roughness=0.24)
+
+# Saucer base sitting cleanly at z=0
+saucer = revolve([
+    (0.00, 0.00), (0.36, 0.00), (0.42, 0.025), (0.58, 0.095),
+    (0.62, 0.125), (0.60, 0.145), (0.56, 0.135), (0.40, 0.068),
+    (0.32, 0.055), (0.00, 0.055)
+], segs=20) | m_saucer() | smooth(50)
+
+# Gold rim trim on saucer
+saucer_trim = torus(0.602, 0.015, segs=20, rings=6) | move(0, 0, 0.138) | m_gold() | smooth(45)
+
+# Hollow rounded pastel mint teacup body with flared cozy top rim
+cup = revolve([
+    (0.00, 0.052), (0.28, 0.052), (0.32, 0.095), (0.42, 0.24),
+    (0.49, 0.44), (0.50, 0.68), (0.49, 0.86), (0.52, 0.98),
+    (0.545, 1.035), (0.515, 1.06), (0.47, 1.04), (0.44, 0.96),
+    (0.43, 0.72), (0.41, 0.46), (0.34, 0.24), (0.26, 0.14), (0.00, 0.14)
+], segs=20) | m_mint() | smooth(50)
+
+# Cream cozy belly stripe band
+stripe = torus(0.492, 0.030, segs=20, rings=6) | scale(1.0, 1.0, 1.45) | move(0, 0, 0.56) | m_cream() | smooth(45)
+
+# Cute gold lip rim
+cup_rim = torus(0.525, 0.022, segs=20, rings=6) | move(0, 0, 1.045) | m_gold() | smooth(45)
+
+# Subtle recessed cute inner disc near base inside
+inner_ring = cyl(0.28, 0.016, segs=16) | move(0, 0, 0.142) | m_inner() | smooth(40)
+
+# Big charming curved ear-handle on right (+X) side
+handle_path = bezier([
+    (0.43, 0.0, 0.84),
+    (0.74, 0.0, 0.92),
+    (0.80, 0.0, 0.58),
+    (0.66, 0.0, 0.34),
+    (0.39, 0.0, 0.35)
+], segs=12)
+handle = sweep(circle2d(0.056, segs=10), handle_path, scales=[0.95, 1.08, 1.05, 0.95, 0.90], cap="round") | m_cream() | smooth(50)
+
+# Cute decorative front polka dots (-Y face) proudly above the cream stripe
+dot_c = sphere(0.048, segs=8, rings=6) | scale(1.0, 0.40, 1.0) | move(0.0, -0.495, 0.76) | m_gold() | smooth(45)
+dot_l = sphere(0.038, segs=8, rings=6) | scale(1.0, 0.40, 1.0) | move(-0.22, -0.448, 0.76) | m_gold() | smooth(45)
+dot_r = sphere(0.038, segs=8, rings=6) | scale(1.0, 0.40, 1.0) | move(0.22, -0.448, 0.76) | m_gold() | smooth(45)

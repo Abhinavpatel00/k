@@ -1,0 +1,58 @@
+# Cozy arched baseboard mouse-hole tunnel (~1.30m wide x 1.05m tall, front -Y)
+def m_walnut(x) = x | mat("mh_walnut", color=(0.38, 0.22, 0.12), roughness=0.66)
+def m_trim(x) = x | mat("mh_trim", color=(0.50, 0.30, 0.16), roughness=0.58)
+def m_dark(x) = x | mat("mh_interior", color=(0.05, 0.03, 0.03), roughness=0.96)
+def m_ember(x) = x | mat("mh_ember", color=(1.00, 0.76, 0.28), emissive=(1.00, 0.48, 0.08), roughness=0.20)
+def m_cheese(x) = x | mat("mh_cheese", color=(0.99, 0.80, 0.18), roughness=0.56)
+def m_hole(x) = x | mat("mh_cheese_hole", color=(0.76, 0.50, 0.06), roughness=0.78)
+
+# Outer arch silhouette profile in XZ plane (base z=0, arch apex z=0.94)
+_arch_outer = [
+    (-0.56, 0.00), (0.56, 0.00),
+    (0.56, 0.42),
+    (0.51, 0.62), (0.39, 0.79), (0.21, 0.90), (0.00, 0.94),
+    (-0.21, 0.90), (-0.39, 0.79), (-0.51, 0.62),
+    (-0.56, 0.42)
+]
+_arch_back_prof = [
+    (-0.46, 0.00), (0.46, 0.00),
+    (0.46, 0.41),
+    (0.42, 0.57), (0.32, 0.71), (0.17, 0.80), (0.00, 0.84),
+    (-0.17, 0.80), (-0.32, 0.71), (-0.42, 0.57),
+    (-0.46, 0.41)
+]
+_arch_inner = [
+    (-0.37, 0.00), (0.37, 0.00),
+    (0.37, 0.40),
+    (0.33, 0.54), (0.24, 0.65), (0.13, 0.72), (0.00, 0.75),
+    (-0.13, 0.72), (-0.24, 0.65), (-0.33, 0.54),
+    (-0.37, 0.40)
+]
+
+# Solid dark recessed tunnel backing & floor threshold (inset inside outer frame to avoid z-fighting)
+tunnel_back = extrude2d(_arch_back_prof, 0.00, 0.10, plane="xz") | m_dark() | smooth(30)
+floor_sill = box(0.76, 0.22, 0.03) | move(0, -0.04, 0.015) | m_dark() | flat()
+
+# Thick walnut arch frame extruded forward (-Y) around opening
+_frame_solid = extrude2d(_arch_outer, -0.15, 0.10, plane="xz")
+_frame_hole = extrude2d(_arch_inner, -0.22, 0.02, plane="xz")
+arch_frame = _frame_solid | cut(_frame_hole) | bevel("all", 0.009, segs=1) | m_walnut() | smooth(35)
+
+# Chunky side baseboard plinth blocks at z=0 (total width 1.30m)
+plinth_l = box(0.24, 0.22, 0.18) | bevel("all", 0.018, segs=1) | move(-0.53, -0.06, 0.09) | m_trim() | smooth(30)
+plinth_r = box(0.24, 0.22, 0.18) | bevel("all", 0.018, segs=1) | move(0.53, -0.06, 0.09) | m_trim() | smooth(30)
+
+# Raised inner walnut keystone accent at top of arch
+keystone = box(0.18, 0.08, 0.14) | bevel("all", 0.014, segs=1) | move(0, -0.15, 0.85) | m_trim() | smooth(30)
+
+# Tiny cozy warm ember-amber peep glow inside the dark doorway
+ember_dot = sphere(0.038, segs=8, rings=6) | scale(1.1, 0.65, 1.0) | move(0.14, -0.005, 0.22) | m_ember() | smooth(45)
+ember_dot_2 = sphere(0.026, segs=8, rings=6) | scale(1.0, 0.65, 1.0) | move(0.23, -0.005, 0.22) | m_ember() | smooth(45)
+
+# Cute tiny yellow cheese-sign crest perched atop the arch (top z ~ 1.06m)
+_cheese_prof = fillet2d([
+    (-0.15, 0.00), (0.15, 0.00), (0.13, 0.15)
+], r=0.020, segs=2)
+cheese_sign = extrude2d(_cheese_prof, -0.038, 0.038, plane="xz") | move(0, -0.055, 0.915) | m_cheese() | smooth(35)
+cheese_hole_1 = sphere(0.024, segs=8, rings=6) | scale(1.0, 0.45, 1.0) | move(0.065, -0.090, 0.98) | m_hole() | smooth(40)
+cheese_hole_2 = sphere(0.017, segs=8, rings=6) | scale(1.0, 0.45, 1.0) | move(-0.025, -0.090, 0.96) | m_hole() | smooth(40)

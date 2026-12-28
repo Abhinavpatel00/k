@@ -21,6 +21,19 @@
 #include <stdlib.h>
 #include <string.h>
 
+typedef struct MuVkCapture {
+    bool     requested;
+    bool     pending;
+    uint32_t slot;
+    uint64_t timeline;
+    uint32_t width, height;
+    Format   format;
+    uint32_t alloc_w, alloc_h;
+    VkBuffer bufs[MU_VK_FRAMES_IN_FLIGHT];
+    void    *allocs[MU_VK_FRAMES_IN_FLIGHT];
+    uint8_t *mapped[MU_VK_FRAMES_IN_FLIGHT];
+} MuVkCapture;
+
 #if MU_VK_PROFILE
 struct MuVkProf {
     mu_stats       frame_stats;
@@ -1939,6 +1952,14 @@ void shutdown_ctx(Ctx *c) {
             c->prof = NULL;
         }
 #endif
+        if (c->capture) {
+            for (uint32_t i = 0; i < MU_VK_FRAMES_IN_FLIGHT; ++i) {
+                if (c->capture->bufs[i])
+                    mu_vk_vma_destroy_buffer(c->device.vma, c->capture->bufs[i], c->capture->allocs[i]);
+            }
+            free(c->capture);
+            c->capture = NULL;
+        }
         destroy_rings(c);
         destroy_bindless(c);
         if (c->device.timeline_semaphore) vkDestroySemaphore(dev, c->device.timeline_semaphore, NULL);
@@ -2613,6 +2634,20 @@ bool sampler_bind(Ctx *c, Sampler s, uint32_t *out_slot) {
 
 void sampler_unbind(Ctx *c, uint32_t slot) {
     MU_ASSERT(c);
+    if (slot < c->bindless.sampler_capacity) {
+        VkSampler vk = c->bindless.sampler_mirror[slot].sampler;
+        if (vk != VK_NULL_HANDLE) {
+            uint32_t n = mu_handle_pool_count(&c->registries.samplers);
+            for (uint32_t i = 0u; i < n; ++i) {
+                uint64_t h = mu_handle_pool_dense_handle(&c->registries.samplers, i);
+                SamplerRecord *rec = (SamplerRecord *)mu_handle_pool_get(&c->registries.samplers, h);
+                if (rec && rec->vk == vk && rec->bound_count > 0u) {
+                    --rec->bound_count;
+                    break;
+                }
+            }
+        }
+    }
     RetireRecord rr;
     memset(&rr, 0, sizeof(rr));
     rr.kind          = RETIRE_SLOT;
@@ -3177,6 +3212,68 @@ static void flush_prologue_uploads(Ctx *c, FrameState *f) {
     c->uploads.count = 0u;
 }
 
+static bool capture_ensure_buffers(Ctx *c, MuVkCapture *cap, uint32_t w, uint32_t h, Format fmt) {
+    bool supported = (fmt == FORMAT_R8G8B8A8_UNORM || fmt == FORMAT_R8G8B8A8_SRGB ||
+                      fmt == FORMAT_B8G8R8A8_UNORM || fmt == FORMAT_B8G8R8A8_SRGB);
+    if (!supported) {
+        set_error(c, STATUS_UNSUPPORTED, "frame capture: unsupported swapchain format (%d)", (int)fmt);
+        return false;
+    }
+    if (cap->alloc_w == w && cap->alloc_h == h && cap->bufs[0]) {
+        cap->width  = w;
+        cap->height = h;
+        cap->format = fmt;
+        return true;
+    }
+    for (uint32_t i = 0; i < MU_VK_FRAMES_IN_FLIGHT; ++i) {
+        if (cap->bufs[i]) {
+            RetireRecord rr;
+            memset(&rr, 0, sizeof(rr));
+            rr.kind            = RETIRE_BUFFER;
+            rr.u.buffer.buffer = cap->bufs[i];
+            rr.u.buffer.alloc  = cap->allocs[i];
+            push_retire(c, &rr);
+            cap->bufs[i]   = VK_NULL_HANDLE;
+            cap->allocs[i] = NULL;
+            cap->mapped[i] = NULL;
+        }
+    }
+    cap->pending = false;
+    cap->alloc_w = cap->alloc_h = 0u;
+    VkBufferCreateInfo bci;
+    memset(&bci, 0, sizeof(bci));
+    bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    bci.size  = (VkDeviceSize)w * (VkDeviceSize)h * 4u;
+    bci.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    for (uint32_t i = 0; i < MU_VK_FRAMES_IN_FLIGHT; ++i) {
+        VkBuffer vk_buf = VK_NULL_HANDLE;
+        void *alloc = NULL;
+        void *mapped = NULL;
+        VkResult vr = mu_vk_vma_create_buffer(c->device.vma, &bci,
+                                              MU_VMA_HOST_ACCESS_RANDOM | MU_VMA_MAPPED,
+                                              &vk_buf, &alloc, &mapped);
+        if (vr != VK_SUCCESS) {
+            for (uint32_t k = 0; k < i; ++k) {
+                mu_vk_vma_destroy_buffer(c->device.vma, cap->bufs[k], cap->allocs[k]);
+                cap->bufs[k] = VK_NULL_HANDLE;
+                cap->allocs[k] = NULL;
+                cap->mapped[k] = NULL;
+            }
+            set_error(c, STATUS_ERROR, "frame capture buffer create failed (%d)", (int)vr);
+            return false;
+        }
+        cap->bufs[i] = vk_buf;
+        cap->allocs[i] = alloc;
+        cap->mapped[i] = (uint8_t *)mapped;
+    }
+    cap->alloc_w = w;
+    cap->alloc_h = h;
+    cap->width   = w;
+    cap->height  = h;
+    cap->format  = fmt;
+    return true;
+}
+
 Cmd *frame_begin(Ctx *c, ImageView *out_view) {
     MU_ASSERT(c);
     if (out_view) *out_view = MU_VK_NO_IMAGE_VIEW;
@@ -3422,6 +3519,11 @@ Cmd *frame_begin(Ctx *c, ImageView *out_view) {
     f->staging_tail     = c->rings.staging_head;
     f->submitted        = false;
     f->presented        = false;
+    f->capture          = false;
+    if (out_view && f->acquired_image != UINT32_MAX && c->capture && c->capture->requested) {
+        f->capture = true;
+        c->capture->requested = false;
+    }
 
     f->cmd.bound_pipeline   = VK_NULL_HANDLE;
     f->cmd.bound_layout     = c->bindless.root_layout;
@@ -3469,6 +3571,38 @@ GpuStatus frame_end(Ctx *c) {
     }
     double sub0 = c->prof ? prof_now_ms() : 0.0;
 #endif
+    bool capture_this = false;
+    if (f->capture && f->acquired_image != UINT32_MAX && c->capture) {
+        MuVkCapture *cap = c->capture;
+        uint32_t cw = c->swapchain.cold.width;
+        uint32_t ch = c->swapchain.cold.height;
+        Format cfmt = c->swapchain.cold.format;
+        if (cw && ch && capture_ensure_buffers(c, cap, cw, ch, cfmt)) {
+            VkImage sc_img = c->swapchain.hot.images[f->acquired_image];
+            uint32_t slot = c->hot.frame_slot;
+            record_image_barrier_vk(f->cmdbuf, sc_img, VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u,
+                                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                    VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                                    VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                                    VK_ACCESS_2_TRANSFER_READ_BIT,
+                                    VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+                                    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+            VkBufferImageCopy region;
+            memset(&region, 0, sizeof(region));
+            region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            region.imageSubresource.layerCount = 1u;
+            region.imageExtent = (VkExtent3D){ cw, ch, 1u };
+            vkCmdCopyImageToBuffer(f->cmdbuf, sc_img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                   cap->bufs[slot], 1u, &region);
+            record_image_barrier_vk(f->cmdbuf, sc_img, VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u,
+                                    VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                                    VK_ACCESS_2_TRANSFER_READ_BIT,
+                                    VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, 0u,
+                                    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                    VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+            capture_this = true;
+        }
+    }
     if (f->cmd.has_uploads) vkEndCommandBuffer(f->prologue_cmdbuf);
     vkEndCommandBuffer(f->cmdbuf);
 
@@ -3511,6 +3645,16 @@ GpuStatus frame_end(Ctx *c) {
     VkResult sr = vkQueueSubmit2(c->device.graphics_queue, 1u, &si, VK_NULL_HANDLE);
     f->has_previous_submission = true;
     f->submitted               = (sr == VK_SUCCESS);
+
+    if (capture_this && sr == VK_SUCCESS && c->capture) {
+        MuVkCapture *cap = c->capture;
+        cap->pending  = true;
+        cap->slot     = c->hot.frame_slot;
+        cap->timeline = f->timeline_value;
+        cap->width    = c->swapchain.cold.width;
+        cap->height   = c->swapchain.cold.height;
+        cap->format   = c->swapchain.cold.format;
+    }
 
     GpuStatus status = STATUS_OK;
     if (sr != VK_SUCCESS) {
@@ -3579,6 +3723,7 @@ GpuStatus frame_abort(Ctx *c) {
         return STATUS_DEVICE_LOST;
     }
 
+    f->capture = false;
     vkResetCommandBuffer(f->cmdbuf, 0u);
     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, NULL,
                                     VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, NULL };
@@ -3595,6 +3740,56 @@ GpuStatus frame_abort(Ctx *c) {
         vkEndCommandBuffer(f->cmdbuf);
     }
     return frame_end(c);
+}
+
+GpuStatus frame_capture_request(Ctx *c) {
+    if (!c) return STATUS_BAD_PARAM;
+    if (c->hot.frame_status != STATUS_OK) return c->hot.frame_status;
+    if (c->hot.device_lost) return STATUS_DEVICE_LOST;
+    if (!c->capture) {
+        c->capture = (MuVkCapture *)calloc(1u, sizeof(MuVkCapture));
+        if (!c->capture) {
+            set_error(c, STATUS_ERROR, "frame capture state alloc failed");
+            return STATUS_ERROR;
+        }
+    }
+    c->capture->requested = true;
+    return STATUS_OK;
+}
+
+bool frame_capture_pending(const Ctx *c) {
+    return c && c->capture && c->capture->pending;
+}
+
+GpuStatus frame_capture_read(Ctx *c, FramePixels *out) {
+    if (!c || !out) return STATUS_BAD_PARAM;
+    MuVkCapture *cap = c->capture;
+    if (!cap || !cap->pending) return STATUS_BAD_STATE;
+
+    VkSemaphoreWaitInfo wi;
+    memset(&wi, 0, sizeof(wi));
+    wi.sType          = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO;
+    wi.semaphoreCount = 1u;
+    wi.pSemaphores    = &c->device.timeline_semaphore;
+    wi.pValues        = &cap->timeline;
+    VkResult wr = vkWaitSemaphores(c->device.device, &wi, kWaitTimeoutNs);
+    if (wr == VK_ERROR_DEVICE_LOST) {
+        c->hot.device_lost = true;
+        set_error(c, STATUS_DEVICE_LOST, "frame capture wait device lost");
+        return STATUS_DEVICE_LOST;
+    }
+    if (wr == VK_TIMEOUT) return STATUS_TIMEOUT;
+    if (wr != VK_SUCCESS) return STATUS_ERROR;
+
+    mu_vk_vma_invalidate_allocation(c->device.vma, cap->allocs[cap->slot]);
+    out->data            = cap->mapped[cap->slot];
+    out->width           = cap->width;
+    out->height          = cap->height;
+    out->row_pitch_bytes = cap->width * 4u;
+    out->format          = cap->format;
+    out->timeline        = cap->timeline;
+    cap->pending = false;
+    return STATUS_OK;
 }
 
 /* ----------------------------------------------------------------------- */

@@ -1,0 +1,9 @@
+# Cozy Wooden Directional Signpost
+def m_post(x) = x | mat("wood_dark",  color=(0.44, 0.28, 0.18), roughness=0.80)
+def m_sign(x) = x | mat("wood_light", color=(0.82, 0.64, 0.42), roughness=0.76)
+
+post = box(0.18, 0.18, 1.65) | move(0, 0, 0.825) | m_post() | flat()
+cap  = cone(0.18, 0.04, 0.14, segs=8) | move(0, 0, 1.72) | m_post() | flat()
+arr1 = box(1.15, 0.08, 0.28) | bevel("all", 0.02, segs=1) | move(0.28, -0.11, 1.38) | m_sign() | flat()
+tip1 = cone(0.19, 0.02, 0.24, segs=4) | rot(0, 90, 0) | move(0.95, -0.11, 1.38) | m_sign() | flat()
+arr2 = box(0.98, 0.08, 0.26) | bevel("all", 0.02, segs=1) | rot(0, 0, 18) | move(-0.22, -0.11, 1.02) | m_sign() | flat()

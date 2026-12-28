@@ -1,0 +1,24 @@
+# Mossglade — Cozy Round Storybook Attic Window
+units("m")
+
+def m_stone(_m) = mat(_m, "stone", color=(0.76, 0.70, 0.60), roughness=0.88)
+def m_wood(_m)  = mat(_m, "wood",  color=(0.38, 0.24, 0.14), roughness=0.78)
+def m_glass(_m) = mat(_m, "glass", color=(1.00, 0.88, 0.54), roughness=0.18, emissive=(1.0, 0.78, 0.34))
+
+ring = (
+    revolve([(0.34, -0.14), (0.48, -0.14), (0.48, 0.14), (0.34, 0.14), (0.34, -0.14)], segs=16)
+    | rot(90, 0, 0)
+    | move(0.0, 0.0, 0.44)
+    | m_stone()
+)
+pane = (
+    cyl(0.36, 0.12, segs=16, z0=-0.06)
+    | rot(90, 0, 0)
+    | move(0.0, 0.0, 0.44)
+    | m_glass()
+)
+cross = (
+    box(0.05, 0.20, 0.74, at=(0.0, 0.0, 0.44))
+    | add(box(0.74, 0.20, 0.05, at=(0.0, 0.0, 0.44)))
+    | m_wood()
+)

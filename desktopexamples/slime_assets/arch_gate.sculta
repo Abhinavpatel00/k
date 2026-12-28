@@ -1,0 +1,18 @@
+# Welcoming Wooden Ranch Archway Gate with hanging warm lantern
+def m_wood(x)  = x | mat("wood_arch",  color=(0.54, 0.36, 0.22), roughness=0.76)
+def m_trim(x)  = x | mat("wood_trim",  color=(0.82, 0.66, 0.44), roughness=0.70)
+def m_glow(x)  = x | mat("glow_gate",  color=(1.00, 0.88, 0.46), roughness=0.14, emissive=(1.0, 0.78, 0.30))
+def m_brass(x) = x | mat("brass_gold", color=(0.94, 0.76, 0.26), metallic=0.85, roughness=0.25)
+
+post_l = box(0.28, 0.28, 3.15) | bevel("all", 0.035, segs=1) | move(-1.75, 0, 1.575) | m_wood() | smooth(30)
+post_r = box(0.28, 0.28, 3.15) | bevel("all", 0.035, segs=1) | move( 1.75, 0, 1.575) | m_wood() | smooth(30)
+beam   = box(4.40, 0.34, 0.28) | bevel("all", 0.04, segs=1) | move(0, 0, 3.12) | m_trim() | smooth(30)
+roof_l = box(2.55, 0.78, 0.14) | bevel("all", 0.025, segs=1) | rot(0, -18, 0) | move(-1.12, 0, 3.55) | m_wood() | flat()
+roof_r = box(2.55, 0.78, 0.14) | bevel("all", 0.025, segs=1) | rot(0, 18, 0)  | move( 1.12, 0, 3.55) | m_wood() | flat()
+crest  = torus(0.32, 0.048, segs=20, rings=8) | rot(90, 0, 0) | move(0, 0, 4.18) | m_brass() | smooth(50)
+
+# Twin cozy hanging lanterns under the arch
+lamp_l = cyl(0.11, 0.24, segs=6) | move(-1.25, 0, 2.74) | m_glow() | flat()
+lamp_r = cyl(0.11, 0.24, segs=6) | move( 1.25, 0, 2.74) | m_glow() | flat()
+cap_l  = cone(0.18, 0.03, 0.12, segs=6) | move(-1.25, 0, 2.90) | m_brass() | flat()
+cap_r  = cone(0.18, 0.03, 0.12, segs=6) | move( 1.25, 0, 2.90) | m_brass() | flat()

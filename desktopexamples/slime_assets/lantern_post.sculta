@@ -1,0 +1,14 @@
+# Arched Garden Lantern Post with glowing warm brass lantern
+def m_wood(x)  = x | mat("wood_post",  color=(0.42, 0.28, 0.18), roughness=0.78)
+def m_brass(x) = x | mat("brass_dark", color=(0.56, 0.44, 0.24), metallic=0.78, roughness=0.35)
+def m_glow(x)  = x | mat("glow_lamp",  color=(1.00, 0.88, 0.48), roughness=0.14, emissive=(1.0, 0.78, 0.30))
+
+base = cone(0.24, 0.14, 0.28, segs=8) | move(0, 0, 0.14) | m_brass() | flat()
+post = cyl(0.085, 2.35, segs=10) | move(0, 0, 1.30) | m_wood() | smooth(40)
+arm  = box(0.10, 0.78, 0.10) | bevel("all", 0.02, segs=1) | move(0, -0.34, 2.36) | m_wood() | flat()
+brace = box(0.08, 0.56, 0.08) | rot(42, 0, 0) | move(0, -0.22, 2.15) | m_wood() | flat()
+
+cap   = cone(0.24, 0.03, 0.18, segs=6) | move(0, -0.66, 2.14) | m_brass() | flat()
+glass = cyl(0.145, 0.32, segs=6) | move(0, -0.66, 1.90) | m_glow() | flat()
+bot   = cone(0.16, 0.06, 0.12, segs=6) | rot(180, 0, 0) | move(0, -0.66, 1.68) | m_brass() | flat()
+hook  = cyl(0.022, 0.16, segs=8) | move(0, -0.66, 2.28) | m_brass() | flat()

@@ -1,0 +1,42 @@
+# Chunky terracotta flowerpot with plump leafy bush top (~1.1m wide x 1.35m tall)
+def m_pot(x) = x | mat("pot_terracotta", color=(0.82, 0.40, 0.24), roughness=0.78)
+def m_pot_d(x) = x | mat("pot_rim_band", color=(0.70, 0.32, 0.18), roughness=0.74)
+def m_soil(x) = x | mat("pot_soil", color=(0.24, 0.16, 0.11), roughness=0.95)
+def m_leaf(x) = x | mat("pot_leaf", color=(0.28, 0.64, 0.28), roughness=0.68)
+def m_leaf_l(x) = x | mat("pot_leaf_light", color=(0.44, 0.76, 0.30), roughness=0.65)
+def m_flower(x) = x | mat("pot_flower", color=(0.98, 0.78, 0.22), roughness=0.48)
+def m_petal(x) = x | mat("pot_petal", color=(0.98, 0.96, 0.92), roughness=0.52)
+
+# Flared chunky terracotta pot with thick collar rim band
+pot = revolve([
+    (0.00, 0.00), (0.29, 0.00), (0.31, 0.04), (0.41, 0.54),
+    (0.42, 0.56), (0.48, 0.58), (0.49, 0.72), (0.46, 0.74),
+    (0.39, 0.74), (0.38, 0.60), (0.00, 0.60)
+], segs=18) | m_pot() | smooth(45)
+
+# Decorative raised terracotta stripe ring
+pot_band = torus(0.382, 0.018, segs=18, rings=6) | move(0, 0, 0.44) | m_pot_d() | smooth(40)
+
+# Rich dark soil mound disc seated cleanly inside top rim (no wall/rim overlap)
+soil = sphere(0.365, segs=14, rings=8) | scale(1.0, 1.0, 0.28) | move(0, 0, 0.67) | m_soil() | smooth(45)
+
+# Short chunky woody stem tucked beneath foliage
+stem = cyl(0.085, 0.22, segs=8) | move(0, 0, 0.76) | m_soil() | smooth(35)
+
+# Cluster of plump rounded green foliage puffs on top
+def puff(x, y, z, r, sx=1.0, sy=1.0, sz=0.92) = icosphere(r, subdiv=1) | scale(sx, sy, sz) | move(x, y, z) | smooth(50)
+
+fol_c = puff(0.0, 0.0, 1.02, 0.28, 1.08, 1.04, 0.95) | m_leaf()
+fol_top = puff(0.02, 0.03, 1.22, 0.19, 1.10, 1.00, 0.88) | m_leaf_l()
+fol_fl = puff(-0.24, -0.18, 0.92, 0.21, 1.06, 0.98, 0.90) | m_leaf_l()
+fol_fr = puff(0.24, -0.16, 0.94, 0.22, 1.02, 1.04, 0.92) | m_leaf()
+fol_bl = puff(-0.22, 0.22, 0.95, 0.22, 1.04, 1.02, 0.92) | m_leaf()
+fol_br = puff(0.22, 0.22, 0.92, 0.20, 1.08, 0.96, 0.88) | m_leaf_l()
+fol_l = puff(-0.34, 0.02, 0.88, 0.17, 1.0, 1.0, 0.90) | m_leaf()
+fol_r = puff(0.34, 0.04, 0.89, 0.17, 1.0, 1.0, 0.90) | m_leaf_l()
+
+# Two tiny cheerful daisies tucked cleanly onto front bush face
+daisy_1_c = sphere(0.040, segs=8, rings=6) | scale(1.0, 0.60, 1.0) | move(-0.24, -0.395, 0.96) | m_flower() | smooth(45)
+daisy_1_p = union([sphere(0.026, segs=6, rings=5) | scale(1.0, 0.55, 1.0) | move(-0.24 + 0.046 * cos(i * 60 * pi / 180), -0.388, 0.96 + 0.046 * sin(i * 60 * pi / 180)) for i in range(6)]) | m_petal() | smooth(40)
+daisy_2_c = sphere(0.036, segs=8, rings=6) | scale(1.0, 0.60, 1.0) | move(0.24, -0.385, 0.99) | m_flower() | smooth(45)
+daisy_2_p = union([sphere(0.024, segs=6, rings=5) | scale(1.0, 0.55, 1.0) | move(0.24 + 0.042 * cos(i * 60 * pi / 180), -0.378, 0.99 + 0.042 * sin(i * 60 * pi / 180)) for i in range(6)]) | m_petal() | smooth(40)

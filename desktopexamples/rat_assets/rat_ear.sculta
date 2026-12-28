@@ -1,0 +1,6 @@
+# Articulated single rat ear (base pivot at 0,0,0, extending +Z; pink inner cup facing -Y -> +Z)
+def m_fur(x) = x | mat("rat_fur", color=(0.56, 0.56, 0.62), roughness=0.82)
+def m_pink(x) = x | mat("rat_pink", color=(0.96, 0.64, 0.70), roughness=0.62)
+
+ear_outer = cyl(0.115, 0.042, segs=14, axis="y") | scale(1.0, 1.0, 1.05) | move(0, 0.0, 0.085) | m_fur() | smooth(45)
+ear_inner = cyl(0.082, 0.034, segs=12, axis="y") | scale(1.0, 1.0, 1.05) | move(0, -0.017, 0.082) | m_pink() | smooth(45)

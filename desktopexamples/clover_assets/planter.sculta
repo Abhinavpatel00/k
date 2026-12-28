@@ -1,0 +1,20 @@
+# Wooden Flower Planter Box
+def m_wood(x) = x | mat("wood_planter", color=(0.66, 0.46, 0.28), roughness=0.78)
+def m_soil(x) = x | mat("soil_dark",    color=(0.34, 0.22, 0.15), roughness=0.92)
+def m_leaf(x) = x | mat("leaf_box",     color=(0.30, 0.70, 0.36), roughness=0.70)
+def m_fl1(x)  = x | mat("flower_pink",  color=(0.98, 0.52, 0.68), roughness=0.58)
+def m_fl2(x)  = x | mat("flower_sun",   color=(0.99, 0.80, 0.24), roughness=0.55)
+def m_fl3(x)  = x | mat("flower_lav",   color=(0.74, 0.58, 0.96), roughness=0.58)
+
+box_b = box(1.50, 0.72, 0.52) | bevel("all", 0.03, segs=1) | move(0, 0, 0.26) | m_wood() | flat()
+rim   = box(1.62, 0.82, 0.09) | bevel("all", 0.02, segs=1) | move(0, 0, 0.52) | m_wood() | flat()
+soil  = box(1.36, 0.58, 0.08) | move(0, 0, 0.50) | m_soil() | flat()
+
+b1 = icosphere(0.28, subdiv=1) | scale(1.25, 0.95, 0.75) | move(-0.42, 0, 0.66) | m_leaf() | smooth(45)
+b2 = icosphere(0.30, subdiv=1) | scale(1.20, 0.95, 0.82) | move( 0.00, 0, 0.69) | m_leaf() | smooth(45)
+b3 = icosphere(0.28, subdiv=1) | scale(1.25, 0.95, 0.75) | move( 0.42, 0, 0.66) | m_leaf() | smooth(45)
+
+f1 = sphere(0.11, segs=10, rings=7) | move(-0.44, -0.08, 0.86) | m_fl1() | smooth(50)
+f2 = sphere(0.10, segs=10, rings=7) | move(-0.14,  0.08, 0.90) | m_fl2() | smooth(50)
+f3 = sphere(0.11, segs=10, rings=7) | move( 0.16, -0.06, 0.89) | m_fl3() | smooth(50)
+f4 = sphere(0.10, segs=10, rings=7) | move( 0.45,  0.04, 0.86) | m_fl1() | smooth(50)

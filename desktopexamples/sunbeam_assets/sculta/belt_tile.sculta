@@ -1,0 +1,39 @@
+# Sunbeam Vale — Wooden Slat Roller Belt Segment (forward along +Y)
+units("m")
+
+def m_wood(_m) = mat(_m, "wood",  color=(0.48, 0.31, 0.18), roughness=0.76)
+def m_slat(_m) = mat(_m, "slat",  color=(0.68, 0.50, 0.30), roughness=0.72)
+def m_brass(_m) = mat(_m, "brass", color=(0.86, 0.68, 0.30), metallic=0.82, roughness=0.28)
+def m_stone(_m) = mat(_m, "stone", color=(0.74, 0.70, 0.62), roughness=0.88)
+
+# Low stone sleeper curbs underneath
+bed = box(1.22, 1.98, 0.10, z0=0.0) | m_stone()
+
+# Side timber guide rails
+rails = (
+    [box(0.14, 1.98, 0.24, at=(-0.54, 0.0, 0.0), z0=0.08) | bevel(top_rim, 0.025, segs=1),
+     box(0.14, 1.98, 0.24, at=(0.54, 0.0, 0.0), z0=0.08)  | bevel(top_rim, 0.025, segs=1)]
+    | m_wood()
+)
+
+# Recessed wooden rollers across bed
+rollers = (
+    [cyl(0.085, 0.94, segs=8, axis="x", at=(0.0, -0.78 + i * 0.26, 0.18)) for i in range(7)]
+    | m_slat()
+)
+
+# Crisp brass directional chevron arrow pointing toward +Y
+chev = (
+    extrude2d([(-0.28, -0.14), (0.0, 0.22), (0.28, -0.14), (0.14, -0.14), (0.0, 0.04), (-0.14, -0.14)], 0.0, 0.06, plane="xy")
+    | move(0.0, 0.0, 0.25)
+    | m_brass()
+)
+
+# Corner brass tie brackets
+brackets = (
+    [box(0.19, 0.14, 0.18, at=(-0.54, y, 0.14)) for y in [-0.72, 0.72]]
+    + [box(0.19, 0.14, 0.18, at=(0.54, y, 0.14)) for y in [-0.72, 0.72]]
+    | m_brass()
+)
+
+assert grounded(bed, 0.0, 1e-3), "belt bed grounded"

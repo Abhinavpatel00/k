@@ -1,0 +1,16 @@
+# Cozy Wooden Fence Segment (cream-tipped garden pickets + horizontal rails)
+def m_wood(x) = x | mat("wood_fence", color=(0.76, 0.58, 0.38), roughness=0.80)
+def m_cap(x)  = x | mat("wood_cap",   color=(0.94, 0.86, 0.72), roughness=0.74)
+
+post_l = box(0.22, 0.22, 1.02) | bevel("all", 0.02, segs=1) | move(-1.25, 0, 0.51) | m_wood() | flat()
+post_r = box(0.22, 0.22, 1.02) | bevel("all", 0.02, segs=1) | move( 1.25, 0, 0.51) | m_wood() | flat()
+cap_l  = box(0.28, 0.28, 0.09) | bevel("top_rim", 0.02, segs=1) | move(-1.25, 0, 1.04) | m_cap() | flat()
+cap_r  = box(0.28, 0.28, 0.09) | bevel("top_rim", 0.02, segs=1) | move( 1.25, 0, 1.04) | m_cap() | flat()
+
+rail_t = box(2.58, 0.10, 0.12) | bevel("all", 0.02, segs=1) | move(0, 0, 0.76) | m_wood() | flat()
+rail_b = box(2.58, 0.10, 0.12) | bevel("all", 0.02, segs=1) | move(0, 0, 0.34) | m_wood() | flat()
+
+pickets = union([
+    box(0.14, 0.08, 0.78) | bevel("top_rim", 0.02, segs=1) | move(px, -0.04, 0.45) | m_cap() | flat()
+    for px in [-0.82, -0.41, 0.0, 0.41, 0.82]
+])

@@ -1,0 +1,9 @@
+# Raised Tilled Garden Soil Bed (tinted darker when watered in shader)
+def m_soil(x) = x | mat("soil_tilled", color=(0.56, 0.38, 0.24), roughness=0.92)
+def m_rim(x)  = x | mat("wood_border", color=(0.62, 0.44, 0.28), roughness=0.80)
+
+frame = box(1.72, 1.72, 0.14) | bevel("top_rim", 0.03, segs=1) | move(0, 0, 0.07) | m_rim() | flat()
+bed   = box(1.52, 1.52, 0.16) | bevel("top_rim", 0.03, segs=1) | move(0, 0, 0.09) | m_soil() | flat()
+r1    = box(1.42, 0.24, 0.10) | bevel("top_rim", 0.05, segs=1) | move(0, -0.44, 0.17) | m_soil() | smooth(40)
+r2    = box(1.42, 0.24, 0.10) | bevel("top_rim", 0.05, segs=1) | move(0,  0.00, 0.17) | m_soil() | smooth(40)
+r3    = box(1.42, 0.24, 0.10) | bevel("top_rim", 0.05, segs=1) | move(0,  0.44, 0.17) | m_soil() | smooth(40)

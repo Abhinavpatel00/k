@@ -1,0 +1,29 @@
+# Bubble Slime: crystal aqua orb + pearl bubble halo + little fin ears
+def m_jelly(x)  = x | mat("jelly_body",  color=(0.30, 0.84, 0.98), roughness=0.10)
+def m_bubble(x) = x | mat("bubble_foam", color=(0.82, 0.97, 1.00), roughness=0.08)
+def m_fin(x)    = x | mat("fin_teal",    color=(0.18, 0.72, 0.86), roughness=0.22)
+def m_eye(x)    = x | mat("eye_dark",    color=(0.05, 0.08, 0.16), roughness=0.05)
+def m_shine(x)  = x | mat("eye_shine",   color=(1.00, 1.00, 1.00), roughness=0.04)
+def m_blush(x)  = x | mat("blush_aqua",  color=(0.68, 0.52, 0.96), roughness=0.35)
+
+body = revolve([
+    (0.001, 0.00), (0.27, 0.01), (0.41, 0.09), (0.46, 0.24),
+    (0.45, 0.41),  (0.38, 0.56), (0.25, 0.67), (0.11, 0.73), (0.001, 0.75)
+], segs=24) | m_jelly() | smooth(60)
+
+# Cute side water-fin tufts
+fin_l = sphere(0.11, segs=10, rings=7) | scale(0.42, 0.92, 1.35) | rot(10, -28, 0) | move(-0.42, 0.04, 0.46) | m_fin() | smooth(50)
+fin_r = sphere(0.11, segs=10, rings=7) | scale(0.42, 0.92, 1.35) | rot(10, 28, 0) | move(0.42, 0.04, 0.46) | m_fin() | smooth(50)
+
+# Floating soap-bubble pearls hovering like a halo crown
+b1 = sphere(0.095, segs=12, rings=8) | move(0.16, 0.06, 0.80) | m_bubble() | smooth(55)
+b2 = sphere(0.068, segs=10, rings=7) | move(-0.18, -0.02, 0.84) | m_bubble() | smooth(55)
+b3 = sphere(0.052, segs=10, rings=7) | move(0.02, 0.14, 0.90) | m_bubble() | smooth(55)
+
+eye_l = sphere(0.072, segs=12, rings=8) | scale(0.95, 0.56, 1.10) | move(-0.16, -0.420, 0.39) | m_eye() | smooth(55)
+eye_r = sphere(0.072, segs=12, rings=8) | scale(0.95, 0.56, 1.10) | move(0.16, -0.420, 0.39) | m_eye() | smooth(55)
+shine_l = sphere(0.026, segs=8, rings=6) | move(-0.138, -0.456, 0.425) | m_shine() | smooth(50)
+shine_r = sphere(0.026, segs=8, rings=6) | move(0.182, -0.456, 0.425) | m_shine() | smooth(50)
+blush_l = sphere(0.054, segs=10, rings=7) | scale(1.20, 0.34, 0.58) | move(-0.255, -0.372, 0.305) | m_blush() | smooth(50)
+blush_r = sphere(0.054, segs=10, rings=7) | scale(1.20, 0.34, 0.58) | move(0.255, -0.372, 0.305) | m_blush() | smooth(50)
+mouth = sphere(0.030, segs=8, rings=6) | scale(0.92, 0.42, 0.92) | move(0.0, -0.448, 0.30) | m_eye() | smooth(45)

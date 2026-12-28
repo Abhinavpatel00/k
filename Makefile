@@ -8,7 +8,7 @@ CFLAGS  := -std=c11 -O2 -Wall -Wextra  $(INCS)
 CXXFLAGS:= -std=c++17 -O2 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-missing-field-initializers $(INCS)
 LDFLAGS := $(shell pkg-config --libs glfw3) -ldl -lpthread -lm
 
-SHARED_OBJS := $(BUILD)/mu_vk_impl.o $(BUILD)/mu_vk_vma.o $(BUILD)/mu_platform_glfw.o $(BUILD)/volk.o $(BUILD)/mu_id_pool.o $(BUILD)/mu_bitset.o $(BUILD)/mu_profile.o
+SHARED_OBJS := $(BUILD)/mu_vk_impl.o $(BUILD)/mu_vk_vma.o $(BUILD)/mu_platform_glfw.o $(BUILD)/mu_video.o $(BUILD)/mu_recorder.o $(BUILD)/mu_gltf.o $(BUILD)/volk.o $(BUILD)/mu_id_pool.o $(BUILD)/mu_bitset.o $(BUILD)/mu_profile.o
 TRI_SHADERS := $(BUILD)/tri.vert.spv $(BUILD)/tri.frag.spv
 GAME_SHADERS:= $(BUILD)/sprite.vert.spv $(BUILD)/sprite.frag.spv
 COLOR_SHADERS:=$(BUILD)/color_spaces.vert.spv $(BUILD)/color_spaces.frag.spv
@@ -49,6 +49,15 @@ $(BUILD)/mu_profile.o: external/mu_lib/mu/mu_profile.c external/mu_lib/mu/mu_pro
 	$(CC) -std=c11 -O2 -Wall -Wextra -Iexternal/mu_lib -c $< -o $@
 
 $(BUILD)/mu_platform_glfw.o: desktop/mu_platform_glfw.c desktop/mu_platform.h desktop/mu_vk.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/mu_video.o: desktop/mu_video.c desktop/mu_video.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/mu_recorder.o: desktop/mu_recorder.c desktop/mu_recorder.h desktop/mu_video.h desktop/mu_platform.h desktop/mu_vk.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/mu_gltf.o: desktop/mu_gltf.c desktop/mu_gltf.h external/cgltf.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/triangle.o: triangle.c desktop/mu_platform.h desktop/mu_vk.h | $(BUILD)

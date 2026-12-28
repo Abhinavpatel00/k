@@ -1,0 +1,23 @@
+# Retro chunky pastel-mint refrigerator (kitchen anchor prop!)
+def m_mint(x)   = x | mat("fridge_mint", color=(0.56, 0.84, 0.78), roughness=0.28, metallic=0.1)
+def m_cream(x)  = x | mat("fridge_trim", color=(0.94, 0.90, 0.82), roughness=0.40)
+def m_chrome(x) = x | mat("fridge_chrome", color=(0.82, 0.86, 0.90), roughness=0.22, metallic=0.85)
+def m_mag1(x)   = x | mat("fridge_mag1", color=(0.96, 0.36, 0.38), roughness=0.50)
+def m_mag2(x)   = x | mat("fridge_mag2", color=(1.0, 0.82, 0.24), roughness=0.50)
+
+body = box(1.25, 1.05, 2.38) | bevel("all", 0.14, segs=3) | move(0, 0, 1.24) | m_mint() | smooth(45)
+foot_fl = cyl(0.08, 0.10, segs=8) | move(-0.46, -0.36, 0.05) | m_cream() | smooth(30)
+foot_fr = cyl(0.08, 0.10, segs=8) | move( 0.46, -0.36, 0.05) | m_cream() | smooth(30)
+foot_bl = cyl(0.08, 0.10, segs=8) | move(-0.46,  0.36, 0.05) | m_cream() | smooth(30)
+foot_br = cyl(0.08, 0.10, segs=8) | move( 0.46,  0.36, 0.05) | m_cream() | smooth(30)
+
+# Door seam strip
+seam = box(1.16, 0.08, 0.045) | bevel("all", 0.015, segs=1) | move(0, -0.52, 1.56) | m_cream() | smooth(30)
+# Chrome handles
+h_top = box(0.08, 0.10, 0.38) | bevel("all", 0.032, segs=2) | move(-0.38, -0.58, 1.88) | m_chrome() | smooth(45)
+h_bot = box(0.08, 0.10, 0.62) | bevel("all", 0.032, segs=2) | move(-0.38, -0.58, 1.06) | m_chrome() | smooth(45)
+# Cute fridge magnets + note
+mag1 = cyl(0.065, 0.04, segs=10, axis="y") | move(0.24, -0.535, 1.94) | m_mag1() | smooth(35)
+mag2 = cyl(0.060, 0.04, segs=10, axis="y") | move(0.36, -0.535, 1.78) | m_mag2() | smooth(35)
+note = box(0.28, 0.02, 0.30) | move(0.18, -0.525, 1.24) | m_cream() | smooth(20)
+pin  = sphere(0.042, segs=8, rings=6) | move(0.18, -0.54, 1.35) | m_mag1() | smooth(40)

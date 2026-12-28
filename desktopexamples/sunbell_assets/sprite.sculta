@@ -1,0 +1,59 @@
+# SUNBELL Hero: Ceramic Sun-Bell Sprite (porcelain body, brass bell hat, glowing core, scarf)
+def m_body(x)   = x | mat("porcelain_cream", color=(0.99, 0.95, 0.88), roughness=0.22)
+def m_belly(x)  = x | mat("porcelain_warm",  color=(1.00, 0.88, 0.72), roughness=0.30)
+def m_brass(x)  = x | mat("brass_hat",       color=(0.96, 0.76, 0.28), metallic=0.80, roughness=0.24)
+def m_gold(x)   = x | mat("gold_trim",       color=(1.00, 0.86, 0.40), metallic=0.85, roughness=0.18)
+def m_scarf(x)  = x | mat("vermilion_scarf", color=(0.92, 0.28, 0.22), roughness=0.68)
+def m_jade(x)   = x | mat("jade_bead",       color=(0.24, 0.74, 0.64), roughness=0.28)
+def m_eye(x)    = x | mat("eye_dark",        color=(0.08, 0.06, 0.12), roughness=0.05)
+def m_shine(x)  = x | mat("eye_shine",       color=(1.00, 1.00, 1.00), roughness=0.02)
+def m_blush(x)  = x | mat("blush_coral",     color=(1.00, 0.45, 0.48), roughness=0.38)
+def m_glow(x)   = x | mat("glow_core",       color=(1.00, 0.90, 0.48), roughness=0.15, emissive=(1.0, 0.78, 0.28))
+def m_foot(x)   = x | mat("clay_foot",       color=(0.46, 0.28, 0.22), roughness=0.65)
+
+# Stubby round ceramic feet
+foot_l = sphere(0.115, segs=12, rings=8) | scale(0.92, 1.25, 0.66) | move(-0.19, -0.05, 0.075) | m_foot() | smooth(55)
+foot_r = sphere(0.115, segs=12, rings=8) | scale(0.92, 1.25, 0.66) | move( 0.19, -0.05, 0.075) | m_foot() | smooth(55)
+
+# Plump rounded porcelain body (slightly pear-shaped)
+body = revolve([
+    (0.001, 0.08), (0.28, 0.11), (0.44, 0.24), (0.48, 0.44),
+    (0.45, 0.64), (0.36, 0.79), (0.18, 0.88), (0.001, 0.90)
+], segs=24) | m_body() | smooth(65)
+
+# Warm glowing belly medallion on front (-Y)
+belly = sphere(0.24, segs=16, rings=10) | scale(1.06, 0.42, 0.86) | move(0.0, -0.39, 0.34) | m_belly() | smooth(60)
+core_gem = sphere(0.095, segs=14, rings=10) | scale(1.0, 0.55, 1.0) | move(0.0, -0.46, 0.34) | m_glow() | smooth(60)
+core_rim = torus(0.105, 0.022, segs=16, rings=8) | rot(90, 0, 0) | move(0.0, -0.45, 0.34) | m_gold() | smooth(55)
+
+# Little side flipper-arms
+arm_l = sphere(0.12, segs=12, rings=8) | scale(0.75, 0.95, 1.25) | rot(0, -32, 0) | move(-0.46, -0.04, 0.44) | m_body() | smooth(55)
+arm_r = sphere(0.12, segs=12, rings=8) | scale(0.75, 0.95, 1.25) | rot(0,  32, 0) | move( 0.46, -0.04, 0.44) | m_body() | smooth(55)
+
+# Expressive kawaii face (-Y front)
+eye_l = sphere(0.072, segs=14, rings=10) | scale(0.95, 0.50, 1.22) | move(-0.19, -0.415, 0.58) | m_eye() | smooth(60)
+eye_r = sphere(0.072, segs=14, rings=10) | scale(0.95, 0.50, 1.22) | move( 0.19, -0.415, 0.58) | m_eye() | smooth(60)
+shine_l = sphere(0.026, segs=8, rings=6) | move(-0.165, -0.452, 0.62) | m_shine() | smooth(55)
+shine_r = sphere(0.026, segs=8, rings=6) | move( 0.215, -0.452, 0.62) | m_shine() | smooth(55)
+blush_l = sphere(0.068, segs=12, rings=8) | scale(1.25, 0.35, 0.58) | move(-0.31, -0.355, 0.50) | m_blush() | smooth(55)
+blush_r = sphere(0.068, segs=12, rings=8) | scale(1.25, 0.35, 0.58) | move( 0.31, -0.355, 0.50) | m_blush() | smooth(55)
+
+# Vermilion scarf collar + fluttering back tails (+Y)
+scarf_ring = torus(0.36, 0.078, segs=24, rings=10) | move(0.0, 0.0, 0.72) | m_scarf() | smooth(60)
+scarf_tail_a = sphere(0.11, segs=12, rings=8) | scale(0.85, 2.35, 0.34) | rot(-18, 12, 16) | move(-0.12, 0.50, 0.64) | m_scarf() | smooth(55)
+scarf_tail_b = sphere(0.09, segs=12, rings=8) | scale(0.80, 1.85, 0.30) | rot(-12, -16, -22) | move(0.14, 0.45, 0.56) | m_scarf() | smooth(55)
+jade_knot = sphere(0.068, segs=10, rings=8) | move(0.0, -0.435, 0.72) | m_jade() | smooth(55)
+
+# Signature sculpted Brass Bell Hat!
+hat_rim = revolve([
+    (0.001, 0.78), (0.42, 0.79), (0.50, 0.84), (0.46, 0.90),
+    (0.38, 0.98), (0.33, 1.12), (0.24, 1.24), (0.10, 1.30), (0.001, 1.31)
+], segs=26) | m_brass() | smooth(65)
+hat_band = torus(0.415, 0.032, segs=24, rings=8) | move(0.0, 0.0, 0.88) | m_gold() | smooth(55)
+hat_band_top = torus(0.28, 0.025, segs=20, rings=8) | move(0.0, 0.0, 1.16) | m_jade() | smooth(55)
+hat_loop = torus(0.088, 0.028, segs=16, rings=8) | rot(90, 0, 0) | move(0.0, 0.0, 1.36) | m_gold() | smooth(55)
+hat_glow = sphere(0.058, segs=10, rings=8) | move(0.0, 0.0, 1.36) | m_glow() | smooth(55)
+
+# Cute flared brass wing-studs flush on bell hat sides
+ear_l = sphere(0.078, segs=12, rings=8) | scale(0.75, 0.75, 1.35) | rot(0, -24, 0) | move(-0.37, 0.0, 1.03) | m_gold() | smooth(55)
+ear_r = sphere(0.078, segs=12, rings=8) | scale(0.75, 0.75, 1.35) | rot(0,  24, 0) | move( 0.37, 0.0, 1.03) | m_gold() | smooth(55)

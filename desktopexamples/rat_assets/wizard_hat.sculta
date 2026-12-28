@@ -1,0 +1,9 @@
+# Cute pointed indigo wizard hat with gold star band (BREED_WIZARD cats)
+def m_hat(x)  = x | mat("wiz_hat", color=(0.28, 0.22, 0.64), roughness=0.68)
+def m_band(x) = x | mat("emissive_wiz", color=(1.0, 0.84, 0.28), roughness=0.32)
+
+brim = cyl(0.42, 0.06, segs=14) | move(0, 0, 0.03) | m_hat() | smooth(40)
+band = torus(0.24, 0.048, segs=12, rings=7) | move(0, 0, 0.10) | m_band() | smooth(45)
+cone_b = cone(0.25, 0.08, 0.42, segs=12) | move(0, 0, 0.26) | m_hat() | smooth(45)
+tip = cone(0.09, 0.015, 0.26, segs=10) | rot(28, 0, 0) | move(0, 0.07, 0.56) | m_hat() | smooth(45)
+star = sphere(0.068, segs=8, rings=6) | move(0, -0.25, 0.14) | m_band() | smooth(45)

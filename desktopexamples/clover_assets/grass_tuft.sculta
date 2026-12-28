@@ -1,0 +1,8 @@
+# Fluffy Grass Tuft
+def m_g1(x) = x | mat("leaf_g1", color=(0.30, 0.68, 0.32), roughness=0.76)
+def m_g2(x) = x | mat("leaf_g2", color=(0.44, 0.80, 0.38), roughness=0.72)
+
+b1 = cone(0.08, 0.01, 0.46, segs=5) | rot(10, -14, 0) | move(-0.10,  0.00, 0.22) | m_g1() | flat()
+b2 = cone(0.09, 0.01, 0.56, segs=5) | rot(-6,   8, 12) | move( 0.02,  0.04, 0.27) | m_g2() | flat()
+b3 = cone(0.075, 0.01, 0.42, segs=5) | rot(12,  18, -8) | move( 0.12, -0.05, 0.20) | m_g1() | flat()
+b4 = cone(0.07, 0.01, 0.38, segs=5) | rot(-14, -12, 20) | move(-0.02, -0.10, 0.18) | m_g2() | flat()

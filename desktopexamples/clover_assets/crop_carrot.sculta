@@ -1,0 +1,8 @@
+# Ripe Plump Carrot Crop
+def m_org(x)  = x | mat("carrot_orange", color=(0.98, 0.48, 0.14), roughness=0.55)
+def m_leaf(x) = x | mat("leaf_carrot",   color=(0.30, 0.76, 0.34), roughness=0.65)
+
+c0 = sphere(0.20, segs=12, rings=9) | scale(0.95, 0.95, 1.35) | move(0, 0, 0.16) | m_org() | smooth(55)
+l1 = cone(0.10, 0.01, 0.56, segs=7) | rot(14, -22, 0) | move(-0.08, 0.04, 0.58) | m_leaf() | flat()
+l2 = cone(0.11, 0.01, 0.64, segs=7) | rot(-10, 18, 25) | move( 0.08, -0.02, 0.62) | m_leaf() | flat()
+l3 = cone(0.09, 0.01, 0.52, segs=7) | rot(18,  20, -20) | move( 0.02, 0.08, 0.54) | m_leaf() | flat()

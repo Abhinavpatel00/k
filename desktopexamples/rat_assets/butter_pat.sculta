@@ -1,0 +1,7 @@
+# Glossy golden butter pat speed-boost pad!
+def m_but(x) = x | mat("emissive_butter", color=(1.0, 0.90, 0.42), roughness=0.22)
+def m_plt(x) = x | mat("butter_plate", color=(0.94, 0.92, 0.88), roughness=0.35)
+
+plate = cyl(0.56, 0.06, segs=14) | move(0, 0, 0.03) | m_plt() | smooth(40)
+melt  = cyl(0.46, 0.035, segs=14) | move(0.04, -0.02, 0.065) | m_but() | smooth(40)
+pat   = box(0.52, 0.40, 0.22) | bevel("all", 0.055, segs=2) | rot(0, 0, 12) | move(0, 0, 0.16) | m_but() | smooth(45)

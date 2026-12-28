@@ -1,0 +1,33 @@
+# Articulated cat head (origin at neck pivot (0, -0.07, 0.575) in cat space; front -Y -> +Z)
+def m_fur_head(x) = x | mat("fur_head", color=(0.95, 0.92, 0.88), roughness=0.82)
+def m_fur_ear(x) = x | mat("fur_ear", color=(0.92, 0.88, 0.83), roughness=0.82)
+def m_muzzle(x) = x | mat("muzzle_cream", color=(0.99, 0.97, 0.93), roughness=0.78)
+def m_pink(x) = x | mat("ear_pink", color=(0.96, 0.64, 0.70), roughness=0.65)
+def m_nose(x) = x | mat("nose_pink", color=(0.95, 0.44, 0.56), roughness=0.38)
+def m_eye(x) = x | mat("eye_dark", color=(0.07, 0.07, 0.09), roughness=0.10)
+def m_shine(x) = x | mat("eye_shine", color=(0.99, 0.99, 1.00), roughness=0.08)
+def m_brow(x) = x | mat("brow_dark", color=(0.24, 0.20, 0.18), roughness=0.70)
+
+# Neck offset subtracted: (dy = +0.07, dz = -0.575)
+head = sphere(0.30, segs=16, rings=12) | scale(1.12, 0.98, 0.92) | move(0, -0.03, 0.185) | m_fur_head() | smooth(50)
+
+def ear_out(sx) = extrude2d([(-0.105, -0.02), (0.105, -0.02), (0.0, 0.20)], -0.036, 0.036, plane="xz") | bevel("all", 0.010, segs=1) | rot(8, sx * 16, sx * -8) | move(sx * 0.20, -0.005, 0.385) | m_fur_ear() | smooth(35)
+def ear_in(sx) = extrude2d([(-0.068, 0.00), (0.068, 0.00), (0.0, 0.135)], -0.022, 0.022, plane="xz") | rot(8, sx * 16, sx * -8) | move(sx * 0.20, -0.028, 0.380) | m_pink() | smooth(35)
+
+ear_l = ear_out(-1)
+ear_l_in = ear_in(-1)
+ear_r = ear_out(1)
+ear_r_in = ear_in(1)
+
+cheek_l = sphere(0.092, segs=10, rings=7) | scale(1.18, 0.85, 0.88) | move(-0.072, -0.275, 0.120) | m_muzzle() | smooth(50)
+cheek_r = sphere(0.092, segs=10, rings=7) | scale(1.18, 0.85, 0.88) | move(0.072, -0.275, 0.120) | m_muzzle() | smooth(50)
+chin = sphere(0.068, segs=8, rings=6) | scale(1.15, 0.78, 0.70) | move(0, -0.265, 0.067) | m_muzzle() | smooth(50)
+
+nose = cone(0.044, 0.008, 0.048, segs=3) | rot(90, 180, 0) | scale(1.22, 0.75, 0.88) | move(0, -0.345, 0.160) | m_nose() | smooth(30)
+
+eye_l = sphere(0.046, segs=10, rings=7) | move(-0.125, -0.272, 0.223) | m_eye() | smooth(50)
+eye_r = sphere(0.046, segs=10, rings=7) | move(0.125, -0.272, 0.223) | m_eye() | smooth(50)
+shine_l = sphere(0.015, segs=6, rings=5) | move(-0.112, -0.312, 0.241) | m_shine() | smooth(50)
+shine_r = sphere(0.015, segs=6, rings=5) | move(0.138, -0.312, 0.241) | m_shine() | smooth(50)
+brow_l = box(0.105, 0.032, 0.026) | bevel("all", 0.008, segs=1) | rot(0, 22, -10) | move(-0.128, -0.282, 0.283) | m_brow() | smooth(35)
+brow_r = box(0.105, 0.032, 0.026) | bevel("all", 0.008, segs=1) | rot(0, -22, 10) | move(0.128, -0.282, 0.283) | m_brow() | smooth(35)

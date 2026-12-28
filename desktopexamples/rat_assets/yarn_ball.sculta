@@ -1,0 +1,25 @@
+# Chunky cozy toy yarn ball (~0.65m diameter, grounded at z=0)
+def m_berry(x) = x | mat("yarn_berry", color=(0.82, 0.26, 0.54), roughness=0.88)
+def m_rose(x) = x | mat("yarn_rose", color=(0.94, 0.42, 0.68), roughness=0.86)
+def m_plum(x) = x | mat("yarn_plum", color=(0.66, 0.18, 0.44), roughness=0.90)
+
+# Plump berry sphere core
+core = sphere(0.282, segs=12, rings=7) | scale(1.03, 1.00, 0.96) | move(0, 0, 0.302) | m_berry() | smooth(50)
+
+# 3 bold crisscrossing tilted torus yarn strands hugging snugly into the core
+strand_1 = torus(0.270, 0.044, segs=16, rings=5) | rot(26, 18, 12) | move(0, 0, 0.302) | m_rose() | smooth(48)
+strand_2 = torus(0.272, 0.044, segs=16, rings=5) | rot(-58, 34, 65) | move(0, 0, 0.302) | m_plum() | smooth(48)
+strand_3 = torus(0.268, 0.042, segs=16, rings=5) | rot(72, -48, 120) | move(0, 0, 0.302) | m_berry() | smooth(48)
+
+# Bonus snug diagonal wrap for unmistakable layered wool look
+strand_4 = torus(0.266, 0.038, segs=14, rings=5) | rot(10, -76, 40) | move(0, 0, 0.302) | m_rose() | smooth(48)
+
+# Playful curly loose yarn tail trailing forward/right on the floor
+tail_path = bezier([
+    (0.14, -0.20, 0.16),
+    (0.24, -0.29, 0.08),
+    (0.18, -0.40, 0.028),
+    (0.02, -0.44, 0.028),
+    (-0.08, -0.38, 0.032)
+], segs=9)
+loose_tail = sweep(circle2d(0.028, segs=6), tail_path, cap="round") | m_rose() | smooth(48)

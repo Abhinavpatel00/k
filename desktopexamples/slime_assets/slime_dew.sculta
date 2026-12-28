@@ -1,0 +1,34 @@
+# Dew Slime: plump jelly teardrop body + cute leaf sprout + glossy eyes & blush
+# "jelly_" prefix lets baker tag body vertices as translucent jelly (flags=3.0)
+def m_jelly(x) = x | mat("jelly_body", color=(0.98, 0.56, 0.72), roughness=0.14)
+def m_leaf(x)  = x | mat("leaf_green", color=(0.36, 0.80, 0.42), roughness=0.45)
+def m_stem(x)  = x | mat("stem_green", color=(0.24, 0.58, 0.28), roughness=0.55)
+def m_eye(x)   = x | mat("eye_dark",   color=(0.08, 0.07, 0.12), roughness=0.06)
+def m_shine(x) = x | mat("eye_shine",  color=(1.00, 1.00, 1.00), roughness=0.04)
+def m_blush(x) = x | mat("blush_pink", color=(1.00, 0.36, 0.52), roughness=0.35)
+
+# Soft plump gumdrop profile revolved cleanly (base at z=0, front -Y)
+body = revolve([
+    (0.001, 0.00), (0.28, 0.01), (0.42, 0.08), (0.48, 0.22),
+    (0.46, 0.38),  (0.39, 0.52), (0.26, 0.63), (0.12, 0.69), (0.001, 0.71)
+], segs=24) | m_jelly() | smooth(60)
+
+# Cute curved stem + twin heart-like leaves joined cleanly to stem tip
+stem = cone(0.036, 0.022, 0.16, segs=10) | rot(0, 10, 0) | move(0.0, 0.0, 0.69) | m_stem() | smooth(40)
+leaf_l = sphere(0.11, segs=12, rings=8) | scale(1.45, 0.68, 0.24) | rot(10, -24, 18) | move(-0.11, -0.01, 0.77) | m_leaf() | smooth(50)
+leaf_r = sphere(0.092, segs=12, rings=8) | scale(1.38, 0.64, 0.22) | rot(-8, 28, -28) | move(0.09, 0.01, 0.76) | m_leaf() | smooth(50)
+
+# Expressive shiny dark eyes facing front (-Y)
+eye_l = sphere(0.068, segs=12, rings=8) | scale(0.95, 0.58, 1.12) | move(-0.165, -0.425, 0.37) | m_eye() | smooth(55)
+eye_r = sphere(0.068, segs=12, rings=8) | scale(0.95, 0.58, 1.12) | move(0.165, -0.425, 0.37) | m_eye() | smooth(55)
+shine_l = sphere(0.024, segs=8, rings=6) | move(-0.145, -0.460, 0.405) | m_shine() | smooth(50)
+shine_r = sphere(0.024, segs=8, rings=6) | move(0.185, -0.460, 0.405) | m_shine() | smooth(50)
+shine_l2 = sphere(0.011, segs=6, rings=5) | move(-0.182, -0.456, 0.348) | m_shine() | smooth(50)
+shine_r2 = sphere(0.011, segs=6, rings=5) | move(0.148, -0.456, 0.348) | m_shine() | smooth(50)
+
+# Soft rosy blush ovals
+blush_l = sphere(0.058, segs=10, rings=7) | scale(1.25, 0.35, 0.62) | move(-0.26, -0.375, 0.29) | m_blush() | smooth(50)
+blush_r = sphere(0.058, segs=10, rings=7) | scale(1.25, 0.35, 0.62) | move(0.26, -0.375, 0.29) | m_blush() | smooth(50)
+
+# Tiny cute happy mouth dot
+mouth = sphere(0.028, segs=8, rings=6) | scale(1.35, 0.38, 0.70) | move(0.0, -0.452, 0.28) | m_eye() | smooth(45)

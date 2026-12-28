@@ -1,0 +1,14 @@
+# Cozy Wooden Garden Bench
+def m_wood(x) = x | mat("wood_bench", color=(0.68, 0.46, 0.28), roughness=0.76)
+def m_iron(x) = x | mat("iron_dark",  color=(0.24, 0.26, 0.30), metallic=0.6, roughness=0.48)
+
+leg_l = box(0.14, 0.62, 0.46) | move(-0.88, 0, 0.23) | m_iron() | flat()
+leg_r = box(0.14, 0.62, 0.46) | move( 0.88, 0, 0.23) | m_iron() | flat()
+post_l = box(0.10, 0.10, 0.62) | rot(-10, 0, 0) | move(-0.88, 0.28, 0.72) | m_iron() | flat()
+post_r = box(0.10, 0.10, 0.62) | rot(-10, 0, 0) | move( 0.88, 0.28, 0.72) | m_iron() | flat()
+seat1 = box(2.05, 0.28, 0.08) | bevel("all", 0.02, segs=1) | move(0, -0.15, 0.48) | m_wood() | flat()
+seat2 = box(2.05, 0.28, 0.08) | bevel("all", 0.02, segs=1) | move(0,  0.15, 0.48) | m_wood() | flat()
+back1 = box(2.05, 0.08, 0.20) | bevel("all", 0.02, segs=1) | rot(-10, 0, 0) | move(0, 0.28, 0.74) | m_wood() | flat()
+back2 = box(2.05, 0.08, 0.20) | bevel("all", 0.02, segs=1) | rot(-10, 0, 0) | move(0, 0.32, 0.98) | m_wood() | flat()
+arm_l = box(0.10, 0.56, 0.07) | move(-0.88, 0.0, 0.66) | m_wood() | flat()
+arm_r = box(0.10, 0.56, 0.07) | move( 0.88, 0.0, 0.66) | m_wood() | flat()

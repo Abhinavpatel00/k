@@ -1,0 +1,13 @@
+# Carved Sun-Temple Pillar with Brass Collar & Brazier Glow
+def m_stone(x) = x | mat("limestone",  color=(0.86, 0.80, 0.70), roughness=0.80)
+def m_terra(x) = x | mat("terracotta", color=(0.76, 0.44, 0.32), roughness=0.76)
+def m_brass(x) = x | mat("brass_ring", color=(0.94, 0.74, 0.28), metallic=0.82, roughness=0.26)
+def m_glow(x)  = x | mat("glow_flame", color=(1.00, 0.86, 0.40), roughness=0.16, emissive=(1.0, 0.72, 0.22))
+
+base_a = box(0.96, 0.96, 0.22) | bevel("top_rim", 0.05, segs=1) | move(0.0, 0.0, 0.11) | m_stone() | flat()
+base_b = box(0.76, 0.76, 0.20) | bevel("top_rim", 0.04, segs=1) | move(0.0, 0.0, 0.32) | m_terra() | flat()
+shaft  = cone(0.32, 0.27, 2.35, segs=14) | move(0.0, 0.0, 1.58) | m_stone() | smooth(32)
+collar = torus(0.30, 0.045, segs=18, rings=8) | move(0.0, 0.0, 2.58) | m_brass() | smooth(55)
+cap    = box(0.86, 0.86, 0.20) | bevel("all", 0.04, segs=1) | move(0.0, 0.0, 2.86) | m_stone() | flat()
+bowl   = cone(0.22, 0.34, 0.22, segs=14) | move(0.0, 0.0, 3.06) | m_terra() | smooth(40)
+flame  = sphere(0.18, segs=12, rings=10) | scale(0.92, 0.92, 1.28) | move(0.0, 0.0, 3.28) | m_glow() | smooth(55)

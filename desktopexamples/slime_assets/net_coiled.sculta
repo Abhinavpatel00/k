@@ -1,0 +1,31 @@
+# Coiled Weighted Cast-Net held in first-person right hand
+def m_wood(x)  = x | mat("wood_warm",  color=(0.56, 0.36, 0.20), roughness=0.68)
+def m_rope(x)  = x | mat("rope_cream", color=(0.94, 0.88, 0.72), roughness=0.78)
+def m_net(x)   = x | mat("net_mint",   color=(0.74, 0.90, 0.82), roughness=0.72)
+def m_brass(x) = x | mat("brass_gold", color=(0.94, 0.74, 0.24), metallic=0.88, roughness=0.22)
+def m_teal(x)  = x | mat("cloth_teal", color=(0.24, 0.68, 0.64), roughness=0.62)
+
+# Sculpted grip spool along Z (oriented for right-hand cast posture)
+handle = revolve([
+    (0.001, 0.00), (0.048, 0.01), (0.056, 0.06), (0.042, 0.14),
+    (0.036, 0.30), (0.046, 0.38), (0.062, 0.42), (0.001, 0.44)
+], segs=16) | m_wood() | smooth(45)
+
+# Teal grip wrap bands
+wrap1 = torus(0.040, 0.008, segs=16, rings=8) | move(0, 0, 0.18) | m_teal() | smooth(45)
+wrap2 = torus(0.039, 0.008, segs=16, rings=8) | move(0, 0, 0.22) | m_teal() | smooth(45)
+wrap3 = torus(0.040, 0.008, segs=16, rings=8) | move(0, 0, 0.26) | m_teal() | smooth(45)
+
+# Braided throwing coil looped over the top horn
+coil1 = torus(0.11, 0.022, segs=18, rings=10) | rot(72, 12, 0) | move(0.0, -0.06, 0.44) | m_rope() | smooth(50)
+coil2 = torus(0.125, 0.022, segs=18, rings=10) | rot(64, -14, 0) | move(0.02, -0.09, 0.42) | m_net() | smooth(50)
+
+# Gathered draped mesh pouf hanging beneath the rim
+pouch = revolve([
+    (0.001, 0.14), (0.09, 0.18), (0.14, 0.27), (0.12, 0.37), (0.06, 0.43), (0.001, 0.45)
+], segs=14) | move(0.0, -0.10, 0.02) | m_net() | smooth(50)
+
+# Hanging gleaming brass sinker weights kissing the bottom rim of the coiled pouch
+weights = union([sphere(0.028, segs=10, rings=7) | move(0.095 * cos(i * pi / 3), -0.10 + 0.095 * sin(i * pi / 3), 0.20) | m_brass() | smooth(50) for i in range(6)])
+# Rope collar knot
+knot = sphere(0.044, segs=10, rings=7) | move(0.0, -0.06, 0.39) | m_rope() | smooth(45)

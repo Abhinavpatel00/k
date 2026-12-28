@@ -1,0 +1,24 @@
+# Cozy chunky wooden dining table (rat runs right underneath!)
+def m_top(x)  = x | mat("table_top", color=(0.64, 0.42, 0.24), roughness=0.48)
+def m_leg(x)  = x | mat("table_leg", color=(0.44, 0.28, 0.16), roughness=0.58)
+def m_cloth(x)= x | mat("table_runner", color=(0.82, 0.34, 0.38), roughness=0.82)
+def m_vase(x) = x | mat("table_vase", color=(0.40, 0.72, 0.74), roughness=0.35)
+def m_leaf(x) = x | mat("table_leaf", color=(0.34, 0.68, 0.36), roughness=0.65)
+def m_flw(x)  = x | mat("table_flower", color=(1.0, 0.80, 0.30), roughness=0.55)
+
+# Thick rounded tabletop at z=1.18 (huge 1.05m clearance underneath!)
+top = box(3.20, 1.90, 0.18) | bevel("all", 0.045, segs=2) | move(0, 0, 1.18) | m_top() | smooth(40)
+apron = box(2.80, 1.50, 0.12) | bevel("all", 0.02, segs=1) | move(0, 0, 1.05) | m_leg() | smooth(30)
+
+# 4 sturdy tapered legs grounded at z=0
+leg_fl = cone(0.085, 0.115, 1.10, segs=8) | move(-1.32, -0.68, 0.55) | m_leg() | smooth(35)
+leg_fr = cone(0.085, 0.115, 1.10, segs=8) | move( 1.32, -0.68, 0.55) | m_leg() | smooth(35)
+leg_bl = cone(0.085, 0.115, 1.10, segs=8) | move(-1.32,  0.68, 0.55) | m_leg() | smooth(35)
+leg_br = cone(0.085, 0.115, 1.10, segs=8) | move( 1.32,  0.68, 0.55) | m_leg() | smooth(35)
+
+# Woven red table runner + little flower vase centerpiece
+runner = box(2.90, 0.52, 0.035) | bevel("all", 0.012, segs=1) | move(0, 0, 1.28) | m_cloth() | smooth(35)
+vase = revolve([(0.0,0.0),(0.13,0.0),(0.18,0.12),(0.11,0.28),(0.13,0.34),(0.0,0.34)], segs=12) | move(0, 0, 1.29) | m_vase() | smooth(45)
+bud_c = sphere(0.085, segs=8, rings=6) | move(0.0, 0.0, 1.72) | m_flw() | smooth(45)
+bud_l = sphere(0.068, segs=8, rings=6) | move(-0.11, 0.04, 1.66) | m_leaf() | smooth(45)
+bud_r = sphere(0.068, segs=8, rings=6) | move( 0.11, -0.04, 1.66) | m_leaf() | smooth(45)

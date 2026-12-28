@@ -1,0 +1,10 @@
+# Floating Satellite Lantern Pad (4 outer stepping stones around the courtyard!)
+def m_stone(x) = x | mat("pad_stone", color=(0.88, 0.82, 0.72), roughness=0.78)
+def m_terra(x) = x | mat("pad_terra", color=(0.78, 0.46, 0.34), roughness=0.76)
+def m_rock(x)  = x | mat("pad_rock",  color=(0.52, 0.48, 0.56), roughness=0.88)
+def m_gold(x)  = x | mat("pad_gold",  color=(0.98, 0.80, 0.30), metallic=0.82, roughness=0.25)
+
+spire = cone(0.45, 2.2, 2.6, segs=9) | move(0.0, 0.0, 1.3) | m_rock() | flat()
+rim   = cylinder(2.6, 0.32, segs=18) | move(0.0, 0.0, 2.68) | m_terra() | smooth(30)
+top   = cylinder(2.42, 0.16, segs=18) | move(0.0, 0.0, 2.90) | m_stone() | smooth(30)
+ring  = torus(1.85, 0.06, segs=24, rings=8) | move(0.0, 0.0, 2.98) | m_gold() | smooth(55)

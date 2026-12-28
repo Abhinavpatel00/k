@@ -1,0 +1,28 @@
+# Sunbeam Vale — Sculpted Mediterranean Olive & Cypress Tree
+units("m")
+
+def m_bark(_m) = mat(_m, "bark",  color=(0.40, 0.29, 0.20), roughness=0.90)
+def m_leaf1(_m) = mat(_m, "leaf1", color=(0.30, 0.49, 0.27), roughness=0.78)
+def m_leaf2(_m) = mat(_m, "leaf2", color=(0.42, 0.58, 0.32), roughness=0.74)
+
+# Gently tapered root & trunk
+trunk = (
+    cone(0.28, 0.14, 1.38, segs=8, z0=0.0)
+    | add(cone(0.13, 0.07, 0.68, segs=7) | rot(10, 28, 0) | move(0.08, 0.04, 1.05))
+    | add(cone(0.11, 0.06, 0.60, segs=7) | rot(-10, -30, 0) | move(-0.08, -0.04, 1.12))
+    | m_bark()
+)
+
+# Layered low-poly faceted olive canopy puffs
+canopy_a = (
+    [icosphere(0.68, subdiv=1) | scale(1.18, 1.10, 0.72) | move(0.0, 0.0, 1.95),
+     icosphere(0.52, subdiv=1) | scale(1.05, 0.95, 0.70) | move(0.56, 0.28, 1.82)]
+    | m_leaf1()
+)
+canopy_b = (
+    [icosphere(0.50, subdiv=1) | scale(1.10, 1.0, 0.68) | move(-0.48, -0.22, 1.98),
+     icosphere(0.42, subdiv=1) | scale(1.12, 1.02, 0.62) | move(0.14, -0.28, 2.34)]
+    | m_leaf2()
+)
+
+assert grounded(trunk, 0.0, 1e-3), "tree trunk grounded"

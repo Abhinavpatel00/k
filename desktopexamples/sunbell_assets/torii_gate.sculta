@@ -1,0 +1,35 @@
+# Stylized Vermilion Torii Shrine Gate
+def m_red(x)   = x | mat("vermilion",  color=(0.88, 0.25, 0.20), roughness=0.52)
+def m_slate(x) = x | mat("roof_slate", color=(0.20, 0.22, 0.27), roughness=0.58)
+def m_stone(x) = x | mat("plinth_st",  color=(0.76, 0.72, 0.66), roughness=0.82)
+def m_gold(x)  = x | mat("gold_plaque",color=(0.98, 0.80, 0.28), metallic=0.82, roughness=0.24)
+def m_glow(x)  = x | mat("glow_seal",  color=(1.00, 0.90, 0.52), roughness=0.20, emissive=(0.95, 0.75, 0.28))
+
+# Stone base plinths
+plinth_l = cylinder(0.32, 0.44, segs=14) | move(-1.55, 0.0, 0.22) | m_stone() | smooth(30)
+plinth_r = cylinder(0.32, 0.44, segs=14) | move( 1.55, 0.0, 0.22) | m_stone() | smooth(30)
+collar_l = cylinder(0.28, 0.22, segs=14) | move(-1.55, 0.0, 0.54) | m_slate() | smooth(30)
+collar_r = cylinder(0.28, 0.22, segs=14) | move( 1.55, 0.0, 0.54) | m_slate() | smooth(30)
+
+# Tapered vermilion pillars (slight inward lean)
+post_l = cone(0.22, 0.18, 3.25, segs=16) | rot(0,  2.5, 0) | move(-1.48, 0.0, 2.24) | m_red() | smooth(50)
+post_r = cone(0.22, 0.18, 3.25, segs=16) | rot(0, -2.5, 0) | move( 1.48, 0.0, 2.24) | m_red() | smooth(50)
+
+# Lower crossbeam (nuki) with protruding end wedges
+nuki = box(4.15, 0.22, 0.30) | bevel("all", 0.03, segs=1) | move(0.0, 0.0, 3.05) | m_red() | flat()
+wedge_l = box(0.18, 0.28, 0.42) | move(-1.45, 0.0, 3.05) | m_slate() | flat()
+wedge_r = box(0.18, 0.28, 0.42) | move( 1.45, 0.0, 3.05) | m_slate() | flat()
+
+# Upper lintel (kasagi) + sweeping wing tips
+lintel = box(4.65, 0.42, 0.34) | bevel("all", 0.04, segs=1) | move(0.0, 0.0, 3.82) | m_red() | flat()
+wing_l = box(0.95, 0.44, 0.32) | rot(0,  16, 0) | move(-2.45, 0.0, 3.94) | m_red() | flat()
+wing_r = box(0.95, 0.44, 0.32) | rot(0, -16, 0) | move( 2.45, 0.0, 3.94) | m_red() | flat()
+
+cap_mid = box(4.85, 0.62, 0.20) | bevel("top_rim", 0.05, segs=1) | move(0.0, 0.0, 4.08) | m_slate() | flat()
+cap_l   = box(1.05, 0.64, 0.20) | rot(0,  16, 0) | move(-2.55, 0.0, 4.21) | m_slate() | flat()
+cap_r   = box(1.05, 0.64, 0.20) | rot(0, -16, 0) | move( 2.55, 0.0, 4.21) | m_slate() | flat()
+
+# Central tablet & gold emblem
+tablet_frame = box(0.56, 0.30, 0.72) | bevel("all", 0.03, segs=1) | move(0.0, 0.0, 3.44) | m_slate() | flat()
+tablet_gold  = box(0.42, 0.34, 0.56) | move(0.0, 0.0, 3.44) | m_gold() | flat()
+tablet_glow  = sphere(0.11, segs=12, rings=8) | scale(1.0, 0.4, 1.0) | move(0.0, -0.18, 3.44) | m_glow() | smooth(50)

@@ -1,0 +1,21 @@
+# Floating Sky-Temple Stone Lantern (Toro)
+def m_stone(x) = x | mat("granite_warm", color=(0.79, 0.75, 0.69), roughness=0.84)
+def m_moss(x)  = x | mat("granite_moss", color=(0.56, 0.64, 0.50), roughness=0.86)
+def m_dark(x)  = x | mat("stone_trim",   color=(0.48, 0.45, 0.42), roughness=0.82)
+def m_glow(x)  = x | mat("glow_lantern", color=(1.00, 0.90, 0.50), roughness=0.14, emissive=(1.0, 0.76, 0.26))
+
+plinth = box(0.92, 0.92, 0.24) | bevel("top_rim", 0.05, segs=1) | move(0.0, 0.0, 0.12) | m_moss() | flat()
+stem   = cone(0.24, 0.19, 1.05, segs=10) | move(0.0, 0.0, 0.76) | m_stone() | smooth(30)
+platform = box(0.84, 0.84, 0.20) | bevel("all", 0.04, segs=1) | move(0.0, 0.0, 1.38) | m_stone() | flat()
+
+# Glowing paper firebox + 4 corner mullions
+glow_core = box(0.46, 0.46, 0.48) | move(0.0, 0.0, 1.72) | m_glow() | flat()
+p1 = box(0.11, 0.11, 0.54) | move(-0.26, -0.26, 1.72) | m_dark() | flat()
+p2 = box(0.11, 0.11, 0.54) | move( 0.26, -0.26, 1.72) | m_dark() | flat()
+p3 = box(0.11, 0.11, 0.54) | move(-0.26,  0.26, 1.72) | m_dark() | flat()
+p4 = box(0.11, 0.11, 0.54) | move( 0.26,  0.26, 1.72) | m_dark() | flat()
+
+# Sweeping pagoda roof & lotus finial
+roof_base = box(1.24, 1.24, 0.16) | bevel("top_rim", 0.06, segs=1) | move(0.0, 0.0, 2.06) | m_dark() | flat()
+roof_mid  = cone(0.76, 0.24, 0.38, segs=4) | rot(0, 0, 45) | move(0.0, 0.0, 2.33) | m_stone() | flat()
+finial    = sphere(0.14, segs=12, rings=8) | scale(0.95, 0.95, 1.28) | move(0.0, 0.0, 2.60) | m_stone() | smooth(55)

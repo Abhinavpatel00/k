@@ -1,0 +1,15 @@
+# Mossglade — Medieval Tower Banner Pennant
+units("m")
+
+def m_wood(_m)  = mat(_m, "wood",  color=(0.38, 0.27, 0.17), roughness=0.80)
+def m_gold(_m)  = mat(_m, "gold",  color=(0.88, 0.70, 0.28), metallic=0.80, roughness=0.32)
+def m_cloth(_m) = mat(_m, "cloth", color=(0.76, 0.26, 0.28), roughness=0.82)
+
+pole = cyl(0.04, 1.35, segs=6, z0=0.0) | m_wood()
+finial = icosphere(0.08, subdiv=1) | move(0.0, 0.0, 1.38) | m_gold()
+flag = (
+    extrude2d([(0.02, 1.26), (0.86, 1.12), (0.58, 1.00), (0.86, 0.88), (0.02, 0.78)], -0.02, 0.02, plane="xz")
+    | m_cloth()
+)
+
+assert grounded(pole, 0.0, 1e-3), "banner pole grounded"

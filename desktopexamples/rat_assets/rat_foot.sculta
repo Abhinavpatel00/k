@@ -1,0 +1,6 @@
+# Articulated rat running leg + stubby pink foot (hip pivot at 0,0,0, bottom at z = -0.105)
+def m_fur(x) = x | mat("rat_fur", color=(0.56, 0.56, 0.62), roughness=0.82)
+def m_pink(x) = x | mat("rat_pink", color=(0.96, 0.64, 0.70), roughness=0.62)
+
+leg = cyl(0.046, 0.09, segs=8) | move(0, 0.01, -0.04) | m_fur() | smooth(45)
+foot = sphere(0.068, segs=10, rings=7) | scale(0.95, 1.52, 0.54) | move(0, -0.055, -0.068) | m_pink() | smooth(45)

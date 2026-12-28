@@ -1,0 +1,42 @@
+# Pip the Fox Villager (russet fox, big cream-tipped ears, fluffy tail, moss tunic)
+def m_fur(x)   = x | mat("fur_russet", color=(0.90, 0.44, 0.20), roughness=0.76)
+def m_cream(x) = x | mat("fur_cream",  color=(0.99, 0.95, 0.86), roughness=0.78)
+def m_dark(x)  = x | mat("fur_dark",   color=(0.24, 0.16, 0.13), roughness=0.80)
+def m_tunic(x) = x | mat("tunic_moss", color=(0.36, 0.56, 0.32), roughness=0.78)
+def m_eye(x)   = x | mat("eye_dark",   color=(0.08, 0.07, 0.11), roughness=0.06)
+def m_shine(x) = x | mat("eye_shine",  color=(1.00, 1.00, 1.00), roughness=0.04)
+def m_blush(x) = x | mat("blush_pink", color=(1.00, 0.44, 0.54), roughness=0.40)
+
+foot_l = sphere(0.095, segs=12, rings=8) | scale(0.92, 1.28, 0.72) | move(-0.12, -0.04, 0.072) | m_dark() | smooth(50)
+foot_r = sphere(0.095, segs=12, rings=8) | scale(0.92, 1.28, 0.72) | move( 0.12, -0.04, 0.072) | m_dark() | smooth(50)
+torso = revolve([
+    (0.001, 0.14), (0.22, 0.16), (0.26, 0.30), (0.24, 0.48), (0.19, 0.62), (0.001, 0.66)
+], segs=18) | m_tunic() | smooth(55)
+chest = sphere(0.14, segs=12, rings=9) | scale(1.05, 0.65, 1.15) | move(0.0, -0.17, 0.50) | m_cream() | smooth(55)
+arm_l = sphere(0.082, segs=10, rings=8) | scale(0.84, 0.90, 1.50) | rot(0, -28, 0) | move(-0.26, -0.01, 0.46) | m_fur() | smooth(50)
+arm_r = sphere(0.082, segs=10, rings=8) | scale(0.84, 0.90, 1.50) | rot(0,  28, 0) | move( 0.26, -0.01, 0.46) | m_fur() | smooth(50)
+
+# Signature huge fluffy white-tipped fox tail
+tail_base = sphere(0.145, segs=14, rings=10) | scale(0.95, 1.55, 0.95) | rot(26, 0, 0) | move(0.0, 0.34, 0.32) | m_fur() | smooth(55)
+tail_tip = sphere(0.115, segs=12, rings=9) | scale(0.90, 1.35, 0.90) | rot(26, 0, 0) | move(0.0, 0.54, 0.44) | m_cream() | smooth(55)
+
+# Fox head with fluffy cream cheeks & pointed snout
+head = sphere(0.295, segs=22, rings=15) | scale(1.12, 0.98, 0.90) | move(0.0, 0.0, 0.92) | m_fur() | smooth(60)
+cheek_l = sphere(0.14, segs=12, rings=8) | scale(1.18, 0.85, 0.72) | move(-0.21, -0.07, 0.84) | m_cream() | smooth(55)
+cheek_r = sphere(0.14, segs=12, rings=8) | scale(1.18, 0.85, 0.72) | move( 0.21, -0.07, 0.84) | m_cream() | smooth(55)
+snout = sphere(0.115, segs=14, rings=10) | scale(1.05, 1.48, 0.78) | move(0.0, -0.29, 0.86) | m_cream() | smooth(55)
+
+# Big expressive fox ears with clean rounded dark tips
+ear_l = cone(0.118, 0.042, 0.26, segs=12) | rot(0, -22, 0) | move(-0.21, 0.0, 1.22) | m_fur() | smooth(45)
+ear_r = cone(0.118, 0.042, 0.26, segs=12) | rot(0,  22, 0) | move( 0.21, 0.0, 1.22) | m_fur() | smooth(45)
+eartip_l = cone(0.066, 0.014, 0.13, segs=12) | rot(0, -22, 0) | move(-0.27, 0.0, 1.38) | m_dark() | smooth(40)
+eartip_r = cone(0.066, 0.014, 0.13, segs=12) | rot(0,  22, 0) | move( 0.27, 0.0, 1.38) | m_dark() | smooth(40)
+
+# Face (-Y front)
+eye_l = sphere(0.044, segs=10, rings=8) | scale(0.95, 0.55, 1.15) | move(-0.13, -0.275, 0.94) | m_eye() | smooth(55)
+eye_r = sphere(0.044, segs=10, rings=8) | scale(0.95, 0.55, 1.15) | move( 0.13, -0.275, 0.94) | m_eye() | smooth(55)
+shine_l = sphere(0.016, segs=8, rings=6) | move(-0.115, -0.296, 0.964) | m_shine() | smooth(50)
+shine_r = sphere(0.016, segs=8, rings=6) | move( 0.145, -0.296, 0.964) | m_shine() | smooth(50)
+nose = sphere(0.036, segs=10, rings=8) | move(0.0, -0.405, 0.875) | m_dark() | smooth(55)
+blush_l = sphere(0.046, segs=10, rings=6) | scale(1.30, 0.35, 0.62) | move(-0.22, -0.235, 0.87) | m_blush() | smooth(50)
+blush_r = sphere(0.046, segs=10, rings=6) | scale(1.30, 0.35, 0.62) | move( 0.22, -0.235, 0.87) | m_blush() | smooth(50)

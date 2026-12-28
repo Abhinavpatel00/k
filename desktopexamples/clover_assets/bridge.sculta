@@ -1,0 +1,24 @@
+# Cozy Arched Wooden Footbridge (spans X axis, railings front & back)
+def m_plank(x) = x | mat("wood_plank", color=(0.64, 0.44, 0.26), roughness=0.78)
+def m_rail(x)  = x | mat("wood_rail",  color=(0.46, 0.30, 0.18), roughness=0.80)
+def m_post(x)  = x | mat("wood_post",  color=(0.38, 0.24, 0.15), roughness=0.82)
+
+# Gentle arched deck planks
+p0 = box(0.68, 2.8, 0.16) | move(-2.45, 0, 0.12) | m_plank() | flat()
+p1 = box(0.68, 2.8, 0.16) | rot(0, -10, 0) | move(-1.75, 0, 0.26) | m_plank() | flat()
+p2 = box(0.68, 2.8, 0.16) | rot(0, -6, 0)  | move(-1.02, 0, 0.38) | m_plank() | flat()
+p3 = box(0.76, 2.8, 0.16) | move( 0.00, 0, 0.44) | m_plank() | flat()
+p4 = box(0.68, 2.8, 0.16) | rot(0,  6, 0)  | move( 1.02, 0, 0.38) | m_plank() | flat()
+p5 = box(0.68, 2.8, 0.16) | rot(0,  10, 0) | move( 1.75, 0, 0.26) | m_plank() | flat()
+p6 = box(0.68, 2.8, 0.16) | move( 2.45, 0, 0.12) | m_plank() | flat()
+
+# Side rails & posts
+posts = union([
+    box(0.20, 0.20, 1.05) | move(px, py, pz) | m_post() | flat()
+    for py in [-1.32, 1.32]
+    for (px, pz) in [(-2.45, 0.58), (-1.05, 0.84), (0.0, 0.90), (1.05, 0.84), (2.45, 0.58)]
+])
+rail_f1 = box(2.55, 0.12, 0.12) | rot(0, -6, 0) | move(-1.24, -1.32, 1.18) | m_rail() | flat()
+rail_f2 = box(2.55, 0.12, 0.12) | rot(0,  6, 0) | move( 1.24, -1.32, 1.18) | m_rail() | flat()
+rail_b1 = box(2.55, 0.12, 0.12) | rot(0, -6, 0) | move(-1.24,  1.32, 1.18) | m_rail() | flat()
+rail_b2 = box(2.55, 0.12, 0.12) | rot(0,  6, 0) | move( 1.24,  1.32, 1.18) | m_rail() | flat()
